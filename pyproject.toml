@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+fast = ["highspy>=1.7"]  # same HiGHS solver, called directly: faster C3
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]

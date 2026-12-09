@@ -71,3 +71,25 @@ def test_no_arbitrage_when_buying_and_selling_prices_are_equal_and_storage_is_lo
     site = Site(export_cap_kw=4.0, allow_grid_charging=True)
     flows = perfect_foresight(df, lossless, site, price, price, lookahead_days=0)
     assert linear_cost(flows, price, price) == pytest.approx(linear_cost(no_battery(df, site), price, price))
+
+
+def test_highspy_and_linprog_paths_agree():
+    import rcebattery.controllers as ctl
+
+    if ctl._highspy is None:
+        pytest.skip("highspy not installed")
+    df = synthetic(days=2)
+    args = (df["pv_kwh"].to_numpy(), df["load_kwh"].to_numpy(), np.full(len(df), 1.02),
+            df["rce"].clip(lower=0).to_numpy() * 1.23, Battery(10, 5), Site(export_cap_kw=7), 2.0, 0.19)
+    fast = ctl._lp_window(*args)
+    saved, ctl._highspy = ctl._highspy, None
+    try:
+        slow = ctl._lp_window(*args)
+    finally:
+        ctl._highspy = saved
+
+    def cost(x):
+        return float((x[:, 6] * 1.02).sum() - (x[:, 2] * args[3]).sum() - (x[:, 5] * (args[3] - 0.19)).sum()
+                     + 0.19 * x[:, 4].sum())
+
+    assert cost(fast) == pytest.approx(cost(slow), abs=1e-6)

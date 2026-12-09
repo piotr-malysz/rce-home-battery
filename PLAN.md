@@ -302,6 +302,57 @@ annual MWh, battery kWh = kWp, 0.5 C, SoC 5-100%, 10 years at 20 C. Results in r
 - **Central battery price** 2 000 PLN/kWh installed is a working assumption until the price index is chosen; NPV is
   shown at 1 500-3 000 PLN/kWh with and without PME2.
 
+## Backtest stage 2: causal controllers (design fixed 2026-12-09, 16:36, before the run's results)
+
+`rcebat backtest2`, controllers in `rcebattery.mpc`; same inputs and scoring as stage 1; results in
+results/backtest_stage2/.
+- **C2:** C1 on the device, plus battery export between 16:00 and 22:00 local whenever lambda_m x 1.23 x max(RCE, 0)
+  reaches the import price plus the headline wear cost (1.02 + 0.19 = 1.21 PLN/kWh): only then does an exported kWh
+  beat serving the house later. lambda_m from C1's ledger. All 74 households, every device.
+- **C3, deviations from the registered design, for compute:** re-planned every hour instead of every 15 minutes
+  (about 10 000 LP solves per household-year and pass), and run on a stratified sample of 25 households (every third
+  by annual load) on the median device. C1 and C* come from stage 1 for the same households.
+- **C3 forecasts:** archived Open-Meteo forecasts (Previous Runs API, best-match model) of plane-of-array irradiance
+  and temperature at leads of 1, 2 and 3 days. For each hour of the horizon the shortest lead whose run was out by
+  the decision time (valid time - lead + 6 h <= now) is used, scaled by the observed-to-forecast PV ratio of the
+  previous 30 days. Checked before use: over the period the 1-day lead under-forecasts irradiance by 19 % (hourly
+  correlation 0.91), the 2- and 3-day leads are unbiased (0.94, 0.92); the bias correction is causal and handles this
+  without choosing a lead ex post. Load: mean of the previous seven days per local quarter-hour. Prices: known for
+  the current day, for the next day from 15:00, persistence before.
+- **C3 execution in modes:** charge from actual surplus when the plan charges, when behind the planned SoC, or when
+  RCE <= 0; cover the actual house deficit unless the plan holds energy on purpose, keeping a reserve for exports
+  planned later; export from the battery where the plan does.
+- **Deposit learning:** `C3_naive` plans with the monthly deposit values of C1's ledger, `C3` with those of
+  `C3_naive`'s own ledger (a year of its own bills), as C* iterates on its own ledger.
+- **Reported:** C2 - C1 and C3 - C1 net of ageing with a 95 % interval of the median from resampling households
+  (the registered weekly block bootstrap is kept for H1 on C4); share of C*'s gain recovered by C3 (registered,
+  no threshold). H1 and H2 need C4 and stay open.
+- **Solver:** the LP is unchanged; `highspy` calls HiGHS directly when installed (same optimum, tested).
+
+## Backtest stage 2: results (2026-12-09)
+
+Full tables in results/backtest_stage2/summary.md. Net value after headline ageing, median device, PLN/yr; PV 1.0
+kWp per MWh first, 1.5 in brackets.
+- **C2 (price rule), all 74 households:** +276 (+38) over C1, 95 % interval of the median 267 to 287 (28 to 44);
+  better for 100 % (85 %) of households. It exports 643 (230) kWh a year from the battery, only at the highest prices.
+- **C3 (MPC on forecasts), sample of 25:** +135 (+37) over C1, interval 102 to 176 (27 to 79), better for every
+  household (92 %). Share of C*'s gain recovered: 37 % (15 %); the naive deposit variant 45 % (13 %); C2 68 % (15 %).
+- **Why C3 trails the simple rule at PV 1.0:** C3 exports 1 062 kWh a year from the battery (C* 701, C2 642) and then
+  buys about 750 kWh more for the house than C2 or C* (2 285 against 1 540 and 1 546 kWh). Likely causes, not yet
+  tested: stored energy is worth nothing at the end of the planning horizon, so the plan sells what the night after
+  next would have used; PV forecasts are at least 18 hours old (only archived runs of the previous day or earlier
+  are used); and learning the deposit value from the previous year's own ledger overshoots (`C3` exports less than
+  `C3_naive` yet saves less, possibly because months marked as overflowing at 0.24 stop overflowing once
+  exports fall).
+- **The ordering holds across ageing models** at PV 1.0 (sample): C1 < C3 < C2 < C* in all seven combinations; at
+  PV 1.5 the causal controllers are within about 60 PLN/yr of each other and C* stays well ahead.
+- **At PV 1.5 control adds little without foresight** (about 40 PLN/yr): exports land in months whose deposit lot
+  already overflows, where an extra PLN of credit is worth 0.24. C* knows which months those are; the causal
+  controllers do not.
+- **Not changed after seeing these results.** A revised C3 (terminal value for stored energy, fresher forecasts, a
+  damped deposit-learning rule) has to be registered first and developed on another period, e.g. October 2024 to
+  September 2025 (hourly RCE), before it is scored on this one.
+
 ## Backtest stage 1: results (2026-12-09)
 
 Full tables in results/backtest_stage1/summary.md. Medians over the 74 households; PV 1.0 kWp per MWh first, 1.5 in

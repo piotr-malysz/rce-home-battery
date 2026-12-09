@@ -22,6 +22,11 @@ import pandas as pd
 from scipy import sparse
 from scipy.optimize import linprog
 
+try:  # optional, faster path to the same solver
+    import highspy as _highspy
+except ImportError:  # pragma: no cover
+    _highspy = None
+
 from . import STEP_HOURS
 
 FLOW_COLUMNS = ["pv_load", "pv_ch", "pv_exp", "curt", "dis_load", "dis_exp", "imp", "grid_ch", "soc"]
@@ -123,45 +128,37 @@ def _lp_window(
     e0: float,
     wear_cost_per_kwh: float,
 ) -> np.ndarray:
-    """Solve one window. Variables per step, in FLOW_COLUMNS order."""
+    """Solve one window. Variables per step, in FLOW_COLUMNS order (built with array operations)."""
     n = len(pv)
     k = len(FLOW_COLUMNS)
     PV_LOAD, PV_CH, PV_EXP, CURT, DIS_LOAD, DIS_EXP, IMP, GRID_CH, SOC = range(k)
+    t = np.arange(n)
+    base = t * k
 
-    def v(t: int, j: int) -> int:
-        return t * k + j
+    c = np.zeros((n, k))
+    c[:, IMP] = import_price
+    c[:, GRID_CH] = import_price
+    c[:, PV_EXP] = -np.asarray(export_price)
+    c[:, DIS_EXP] = -np.asarray(export_price) + wear_cost_per_kwh
+    c[:, DIS_LOAD] = wear_cost_per_kwh
 
-    c = np.zeros(n * k)
-    for t in range(n):
-        c[v(t, IMP)] = import_price[t]
-        c[v(t, GRID_CH)] = import_price[t]
-        c[v(t, PV_EXP)] = -export_price[t]
-        c[v(t, DIS_EXP)] = -export_price[t] + wear_cost_per_kwh
-        c[v(t, DIS_LOAD)] = wear_cost_per_kwh
+    def block(row_of_t, terms):
+        rows = np.concatenate([row_of_t for _ in terms])
+        cols = np.concatenate([base + j for j, _ in terms])
+        vals = np.concatenate([np.broadcast_to(np.asarray(val, dtype=float), (n,)) for _, val in terms])
+        return rows, cols, vals
 
-    rows, cols, vals = [], [], []
-    b_eq = np.zeros(3 * n)
-    r = 0
-    for t in range(n):
-        for j in (PV_LOAD, PV_CH, PV_EXP, CURT):  # PV split
-            rows.append(r), cols.append(v(t, j)), vals.append(1.0)
-        b_eq[r] = pv[t]
-        r += 1
-        for j in (PV_LOAD, DIS_LOAD, IMP):  # house balance
-            rows.append(r), cols.append(v(t, j)), vals.append(1.0)
-        b_eq[r] = load[t]
-        r += 1
-        rows.append(r), cols.append(v(t, SOC)), vals.append(1.0)  # storage balance
-        if t > 0:
-            rows.append(r), cols.append(v(t - 1, SOC)), vals.append(-1.0)
-        else:
-            b_eq[r] = e0
-        for j in (PV_CH, GRID_CH):
-            rows.append(r), cols.append(v(t, j)), vals.append(-battery.eta_charge)
-        for j in (DIS_LOAD, DIS_EXP):
-            rows.append(r), cols.append(v(t, j)), vals.append(1.0 / battery.eta_discharge)
-        r += 1
+    eq = [block(3 * t, [(PV_LOAD, 1.0), (PV_CH, 1.0), (PV_EXP, 1.0), (CURT, 1.0)]),  # PV split
+          block(3 * t + 1, [(PV_LOAD, 1.0), (DIS_LOAD, 1.0), (IMP, 1.0)]),  # house balance
+          block(3 * t + 2, [(SOC, 1.0), (PV_CH, -battery.eta_charge), (GRID_CH, -battery.eta_charge),
+                            (DIS_LOAD, 1.0 / battery.eta_discharge), (DIS_EXP, 1.0 / battery.eta_discharge)]),
+          (3 * t[1:] + 2, base[:-1] + SOC, -np.ones(n - 1))]  # storage balance links to the previous step
+    rows, cols, vals = (np.concatenate(x) for x in zip(*eq))
     a_eq = sparse.csr_matrix((vals, (rows, cols)), shape=(3 * n, n * k))
+    b_eq = np.zeros(3 * n)
+    b_eq[3 * t] = pv
+    b_eq[3 * t + 1] = load
+    b_eq[2] = e0
 
     # Physics at the meter: PV serves the house first, so pv_load is fixed at min(pv, load). The battery also serves
     # the house first; within a step it can still alternate between full discharge and rest, which lets it export
@@ -169,36 +166,51 @@ def _lp_window(
     # with d the house deficit and P the battery's energy per step (no export once d >= P).
     deficit = load - np.minimum(pv, load)
     p_bat = battery.power_kw * STEP_HOURS
-    rows, cols, vals = [], [], []
-    b_ub = np.zeros(4 * n)
-    r = 0
-    for t in range(n):
-        for j, lim in (((PV_EXP, DIS_EXP), site.export_cap_kw), ((PV_CH, GRID_CH), battery.power_kw),
-                       ((DIS_LOAD, DIS_EXP), battery.power_kw)):
-            for jj in j:
-                rows.append(r), cols.append(v(t, jj)), vals.append(1.0)
-            b_ub[r] = lim * STEP_HOURS
-            r += 1
-        rows.append(r), cols.append(v(t, DIS_EXP)), vals.append(deficit[t])
-        rows.append(r), cols.append(v(t, DIS_LOAD)), vals.append(-(p_bat - deficit[t]))
-        r += 1
+    ub = [block(4 * t, [(PV_EXP, 1.0), (DIS_EXP, 1.0)]),
+          block(4 * t + 1, [(PV_CH, 1.0), (GRID_CH, 1.0)]),
+          block(4 * t + 2, [(DIS_LOAD, 1.0), (DIS_EXP, 1.0)]),
+          block(4 * t + 3, [(DIS_EXP, deficit), (DIS_LOAD, -(p_bat - deficit))])]
+    rows, cols, vals = (np.concatenate(x) for x in zip(*ub))
     a_ub = sparse.csr_matrix((vals, (rows, cols)), shape=(4 * n, n * k))
+    b_ub = np.zeros(4 * n)
+    b_ub[4 * t] = site.export_cap_kw * STEP_HOURS
+    b_ub[4 * t + 1] = p_bat
+    b_ub[4 * t + 2] = p_bat
 
-    bounds = []
-    for t in range(n):
-        for j in range(k):
-            if j == SOC:
-                bounds.append((battery.e_min, battery.e_max))
-            elif j == GRID_CH and not site.allow_grid_charging:
-                bounds.append((0.0, 0.0))
-            elif j == PV_LOAD:
-                bounds.append((min(pv[t], load[t]),) * 2)
-            else:
-                bounds.append((0.0, None))
-    res = linprog(c, A_ub=a_ub, b_ub=b_ub, A_eq=a_eq, b_eq=b_eq, bounds=bounds, method="highs")
+    lb = np.zeros((n, k))
+    hi = np.full((n, k), np.inf)
+    lb[:, SOC], hi[:, SOC] = battery.e_min, battery.e_max
+    if not site.allow_grid_charging:
+        hi[:, GRID_CH] = 0.0
+    lb[:, PV_LOAD] = hi[:, PV_LOAD] = np.minimum(pv, load)
+    if _highspy is not None:
+        return _solve_highspy(c.ravel(), a_eq, b_eq, a_ub, b_ub, lb.ravel(), hi.ravel()).reshape(n, k)
+    res = linprog(c.ravel(), A_ub=a_ub, b_ub=b_ub, A_eq=a_eq, b_eq=b_eq,
+                  bounds=np.column_stack([lb.ravel(), hi.ravel()]), method="highs")
     if res.status != 0:
         raise RuntimeError(f"LP failed: {res.message}")
     return res.x.reshape(n, k)
+
+
+def _solve_highspy(c, a_eq, b_eq, a_ub, b_ub, lb, ub) -> np.ndarray:
+    """The same LP through the HiGHS Python interface, without scipy's checks (several times faster on the small
+    windows of C3). Used when ``highspy`` is installed; ``tests/test_controllers.py`` compares both paths."""
+    a = sparse.vstack([a_eq, a_ub]).tocsc()
+    lp = _highspy.HighsLp()
+    lp.num_col_, lp.num_row_ = a.shape[1], a.shape[0]
+    lp.col_cost_ = c
+    lp.col_lower_, lp.col_upper_ = lb, np.where(np.isinf(ub), _highspy.kHighsInf, ub)
+    lp.row_lower_ = np.r_[b_eq, np.full(len(b_ub), -_highspy.kHighsInf)]
+    lp.row_upper_ = np.r_[b_eq, b_ub]
+    lp.a_matrix_.format_ = _highspy.MatrixFormat.kColwise
+    lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = a.indptr, a.indices, a.data
+    h = _highspy.Highs()
+    h.setOptionValue("output_flag", False)
+    h.passModel(lp)
+    h.run()
+    if h.getModelStatus() != _highspy.HighsModelStatus.kOptimal:
+        raise RuntimeError(f"LP failed: {h.modelStatusToString(h.getModelStatus())}")
+    return np.asarray(h.getSolution().col_value)
 
 
 def perfect_foresight(

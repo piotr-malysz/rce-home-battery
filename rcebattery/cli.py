@@ -85,8 +85,34 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--households", type=int, default=0, help="use only the first N households (0 = all)")
     b.add_argument("--workers", type=int, default=2)
     b.add_argument("--out", type=Path, default=Path("results/backtest_stage1"))
+    b2 = sub.add_parser("backtest2", help="stage 2: causal controllers C2 and C3 on the stage 1 inputs")
+    b2.add_argument("--htw-zip", type=Path, required=True)
+    b2.add_argument("--households", type=int, default=0, help="use only the first N households (0 = all)")
+    b2.add_argument("--workers", type=int, default=2)
+    b2.add_argument("--stage1", type=Path, default=Path("results/backtest_stage1"))
+    b2.add_argument("--out", type=Path, default=Path("results/backtest_stage2"))
     args = parser.parse_args(argv)
-    if args.cmd == "backtest":
+    if args.cmd == "backtest2":
+        import pandas as pd
+
+        from . import evaluate
+        from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
+        from .mpc import PvForecaster, previous_runs
+
+        prices = rce(*evaluate.PERIOD)
+        weather = open_meteo_tilted(evaluate.LAT, evaluate.LON, *evaluate.PERIOD)
+        pv = hold_steps(pv_from_weather(weather, scale=evaluate.PV_SCALE), prices.index)
+        fc = PvForecaster.build(previous_runs(CACHE / "open-meteo" / "prevruns_52.23_21.01_t35_az0.json"), pv,
+                                prices.index, evaluate.PV_SCALE)
+        load = htw_households(args.htw_zip)
+        if args.households:
+            load = load.iloc[:, : args.households]
+        inputs = evaluate.build_inputs(load, prices, pv)
+        res = evaluate.run_stage2(inputs, fc, workers=args.workers)
+        stage1 = {"runs": pd.read_csv(args.stage1 / "runs.csv"), "ageing": pd.read_csv(args.stage1 / "ageing.csv")}
+        evaluate.write_stage2(res, stage1, evaluate.input_stats(inputs), args.out)
+        print((args.out / "summary.md").read_text())
+    elif args.cmd == "backtest":
         from . import evaluate
         from .data import hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
 

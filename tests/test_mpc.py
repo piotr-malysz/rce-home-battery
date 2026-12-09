@@ -1,0 +1,80 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from rcebattery.cli import synthetic
+from rcebattery.controllers import Battery, Site, greedy, grid_flows
+from rcebattery.mpc import AVAILABILITY_H, PvForecaster, c2_rule, c3_mpc, load_profiles
+from rcebattery.plant import DEVICES
+
+
+def _setup(days=10):
+    df = synthetic(days=days)
+    df.index = df.index.tz_convert("Europe/Warsaw")
+    return df, Battery(capacity_kwh=8.0, power_kw=4.0, soc_initial=0.05), Site(export_cap_kw=8.0)
+
+
+def _perfect_pv(df, kwp):
+    n = len(df)
+    raw = np.vstack([df["pv_kwh"].to_numpy() / kwp] * 3)
+    hour_start = df.index.tz_convert("UTC").floor("h")
+    day = ((pd.DatetimeIndex(df.index.tz_convert("Europe/Warsaw").date) - pd.Timestamp(df.index[0].date())).days
+           ).to_numpy()
+    return PvForecaster(index=df.index, raw=raw, bias=np.ones((3, day.max() + 1)),
+                        valid_end_h=(hour_start.as_unit("ns").asi8 // 3_600_000_000_000 + 1).astype(float), day=day[:n])
+
+
+def test_c2_without_a_reachable_threshold_is_c1():
+    df, battery, site = _setup()
+    dev = DEVICES["median"]
+    c2 = c2_rule(df, battery, site, dev, np.zeros(len(df)), threshold=np.inf)
+    c1 = greedy(df, battery, site, dev)
+    pd.testing.assert_frame_equal(c2[c1.columns], c1, atol=1e-9)
+
+
+def test_c2_exports_only_in_the_window_when_the_value_is_high():
+    df, battery, site = _setup()
+    value = np.where(df.index.hour == 19, 2.0, 0.1)
+    f = c2_rule(df, battery, site, DEVICES["median"], value, threshold=1.0)
+    exported = f["dis_exp"] > 1e-9
+    assert exported.any() and set(df.index[exported].hour) == {19}
+    assert np.allclose(f["pv_load"] + f["dis_load"] + f["imp"], df["load_kwh"])
+
+
+def test_forecaster_uses_only_runs_out_by_decision_time_and_past_bias():
+    df, _, _ = _setup(days=3)
+    fc = _perfect_pv(df, 1.0)
+    fc.raw[0] *= 10.0  # mark lead 1
+    fc.raw[1] *= 100.0  # mark lead 2
+    t = 40  # 10:00 local on day one
+    steps = np.arange(t, len(df))
+    got = fc.forecast(t, steps)
+    lead = np.ceil((fc.valid_end_h[steps] - df.index[t].value / 3.6e12 + AVAILABILITY_H) / 24.0).clip(1, 3)
+    want = np.select([lead == 1, lead == 2], [fc.raw[0, steps], fc.raw[1, steps]], fc.raw[2, steps])
+    assert np.allclose(got, want)
+    assert (lead >= 1).all() and (lead == 1).any() and (lead == 2).any()
+
+
+def test_load_profile_uses_previous_days_only():
+    day = np.repeat(np.arange(10), 96)
+    slot = np.tile(np.arange(96), 10)
+    load = day.astype(float)  # day d has load d everywhere
+    prof = load_profiles(load, day, slot)
+    assert prof[8, 0] == pytest.approx(np.mean(np.arange(1, 8)))  # days 1-7
+
+
+def test_c3_keeps_balances_and_beats_c1_on_this_fortnight():
+    df, battery, site = _setup(days=14)
+    dev = DEVICES["median"]
+    imp = np.full(len(df), 1.02)
+    f = c3_mpc(df, battery, site, dev, imp, pd.Series(1.0, index=range(1, 13)), 0.0, _perfect_pv(df, 1.0), 1.0)
+    assert np.allclose(f["pv_load"] + f["pv_ch"] + f["pv_exp"] + f["curt"], df["pv_kwh"])
+    assert np.allclose(f["pv_load"] + f["dis_load"] + f["imp"], df["load_kwh"])
+    assert f["soc"].min() >= battery.e_min - 1e-9 and f["soc"].max() <= battery.e_max + 1e-9
+    value = np.maximum(df["rce"], 0) * 1.23
+
+    def cost(fl):
+        g = grid_flows(fl)
+        return float((g["import_kwh"] * 1.02 - g["export_kwh"] * value).sum())
+
+    assert cost(f) <= cost(greedy(df, battery, site, dev)) + 1e-6

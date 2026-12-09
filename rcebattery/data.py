@@ -153,8 +153,8 @@ def to_steps(power_kw: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
     ``index`` holds the step starts (tz-aware). Steps outside the sampled span get zero.
     """
     mid = (index + pd.Timedelta(hours=STEP_HOURS / 2)).tz_convert("UTC")
-    x = power_kw.index.tz_convert("UTC").asi8.astype(float)
-    y = np.interp(mid.asi8.astype(float), x, power_kw.to_numpy(float), left=0.0, right=0.0)
+    x = power_kw.index.tz_convert("UTC").as_unit("ns").asi8.astype(float)  # pandas 3 may store microseconds
+    y = np.interp(mid.as_unit("ns").asi8.astype(float), x, power_kw.to_numpy(float), left=0.0, right=0.0)
     return pd.Series(np.clip(y, 0.0, None) * STEP_HOURS, index=index, name="kwh")
 
 

@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **evaluation model checked against field data; backtest stage 1 (C0, C1, C*) done, forecast-driven controllers next.** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2 rule, C3 MPC on archived forecasts) done; quantile controller C4 next.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -15,6 +15,7 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 | `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule; PV and battery serve the house first | yes |
 | `plant.py` | the installation the controllers run on: part-load discharge losses (Schmidt-Sauer form) and standby, three device archetypes from the HTW Stromspeicher-Inspektion 2026; executes any controller's setpoints | yes |
 | `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh for the optimiser; a quick rainflow-and-Miner model for tests | yes |
+| `mpc.py` | causal controllers: C2 price rule; C3 hourly MPC on archived Open-Meteo forecasts (lead chosen by availability, 30-day bias correction), seven-day load profile, persistence prices before 15:00 | yes |
 | `evaluate.py` | backtest stage 1: C0, C1 and C* on quarter-hour RCE 2025-10 to 2026-11, steady-state net-billing bill, deposit valued by month, ageing under nine model-scenario combinations, NPV with and without PME2 | parts (inputs, deposit, subsidy); full run from the CLI |
 | `fieldcheck.py` | C1 on 74 HTW households with PVGIS PV, aged over 10 years, compared with field data | yes (synthetic); full run needs the HTW zip |
 | `economics.py` | NPV with replacement at a state-of-health threshold | yes |
@@ -37,6 +38,14 @@ under the headline model, costs about 1 250 PLN a year, and the 10-year NPV is n
 with or without the PME2 subsidy. Perfect foresight adds at most about 390 PLN a year over self-consumption after
 ageing, which caps what a forecast-driven controller can add. See results/backtest_stage1/summary.md.
 
+## Backtest stage 2, in short
+
+Without foresight, a simple rule that exports from the battery only when the evening price beats the import price
+plus wear (C2) recovers about two thirds of what perfect foresight adds at PV 1.0 kWp per MWh (+276 PLN a year over
+self-consumption). A model-predictive controller on archived weather forecasts (C3) recovers about a third: it sells
+too much from the battery and buys it back. With larger PV (1.5 kWp per MWh) no causal controller adds more than
+about 40 PLN a year. See results/backtest_stage2/summary.md.
+
 Next: forecast-driven controllers C2-C4, 2026 distribution tariffs, replacement cost scenarios, the walk-forward
 backtest.
 
@@ -47,6 +56,7 @@ pip install -e ".[dev]"
 rcebat demo            # synthetic fortnight; tests the pipeline, not the hypotheses
 rcebat fieldcheck --htw-zip path/to/csv_1min.zip   # about 10 minutes on two cores
 rcebat backtest --htw-zip path/to/csv_1min.zip     # stage 1, about an hour on two cores
+rcebat backtest2 --htw-zip path/to/csv_1min.zip    # stage 2 (needs stage 1 results), about an hour; pip install .[fast]
 pytest
 ruff check .
 ```
