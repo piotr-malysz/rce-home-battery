@@ -1,0 +1,79 @@
+"""Command line: ``rcebat demo`` runs the controllers on a synthetic fortnight (no downloads)."""
+
+from __future__ import annotations
+
+import argparse
+
+import numpy as np
+import pandas as pd
+
+from . import STEP_HOURS
+from .ageing import ageing_summary
+from .controllers import Battery, Site, greedy, grid_flows, linear_cost, no_battery, perfect_foresight
+from .tariffs import ImportTariff, NetBillingRules, deposit_shadow_price, settle
+
+
+def synthetic(days: int = 14, pv_kwp: float = 8.0, start: str = "2026-06-01") -> pd.DataFrame:
+    """Illustrative inputs only: a clear-sky PV bell, a two-peak household load and an RCE that dips at noon."""
+    idx = pd.date_range(start, periods=days * 96, freq="15min", tz="Europe/Warsaw")
+    h = idx.hour + idx.minute / 60.0
+    pv_kw = pv_kwp * 0.75 * np.clip(np.sin(np.pi * (h - 5.0) / 16.0), 0.0, None)
+    load_kw = 0.3 + 0.8 * np.exp(-((h - 7.5) / 1.0) ** 2) + 1.5 * np.exp(-((h - 19.5) / 1.5) ** 2)
+    rce = 0.45 - 0.50 * np.exp(-((h - 13.0) / 2.5) ** 2) + 0.75 * np.exp(-((h - 19.5) / 1.5) ** 2)
+    return pd.DataFrame({"pv_kwh": pv_kw * STEP_HOURS, "load_kwh": load_kw * STEP_HOURS, "rce": rce}, index=idx)
+
+
+def demo(capacity_kwh: float, wear_pln_per_kwh: float) -> pd.DataFrame:
+    df = synthetic()
+    tariff = ImportTariff(energy_price=0.62, distribution_variable=0.45)  # illustrative PLN/kWh
+    rules = NetBillingRules()
+    site = Site(export_cap_kw=8.0)
+    battery = Battery(capacity_kwh=capacity_kwh, power_kw=min(5.0, 2.2 * site.export_cap_kw))
+    imp_p = tariff.marginal_price(df.index)
+    full_value = np.maximum(df["rce"], 0.0) * rules.correction_factor
+    # The deposit only pays for energy, and what is not used within 12 months is refunded at most in part, so a
+    # PLN of deposit can be worth less than a PLN. Iterate the LP on the deposit's realised value.
+    shadow = 1.0
+    for _ in range(5):
+        star = perfect_foresight(df, battery, site, imp_p, shadow * full_value, wear_cost_per_kwh=wear_pln_per_kwh)
+        new = deposit_shadow_price(settle(grid_flows(star), df["rce"], tariff, rules), rules)
+        if abs(new - shadow) < 0.01:
+            break
+        shadow = new
+    exp_p = shadow * full_value
+    runs = {
+        "C0 no battery": no_battery(df, site),
+        "C1 greedy": greedy(df, battery, site),
+        "C* perfect foresight": star,
+    }
+    rows = []
+    for name, flows in runs.items():
+        g = grid_flows(flows)
+        bill = settle(g, df["rce"], tariff, rules)
+        age = ageing_summary(flows, capacity_kwh if name != "C0 no battery" else 0.0)
+        rows.append({"controller": name, "import_kwh": g["import_kwh"].sum(), "export_kwh": g["export_kwh"].sum(),
+                     "linear_cost_pln": linear_cost(flows, imp_p, exp_p), "cash_paid_pln": bill["cash_paid"].sum(),
+                     "efc": age["equivalent_full_cycles"], "fade_pct": 100 * age["total_fade"]})
+    out = pd.DataFrame(rows).set_index("controller")
+    out.attrs["deposit_shadow_price"] = shadow
+    return out
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="rcebat")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("demo", help="synthetic fortnight, illustrative numbers")
+    d.add_argument("--capacity", type=float, default=10.0)
+    d.add_argument("--wear", type=float, default=0.10, help="flat ageing cost inside the LP, PLN per kWh discharged")
+    args = parser.parse_args(argv)
+    if args.cmd == "demo":
+        table = demo(args.capacity, args.wear)
+        with pd.option_context("display.float_format", "{:,.2f}".format, "display.width", 160,
+                               "display.max_columns", 20):
+            print(table)
+        print(f"\nDeposit shadow price used by C*: {table.attrs['deposit_shadow_price']:.2f} PLN per PLN credited")
+        print("\nSynthetic inputs and uncalibrated ageing parameters: the numbers test the pipeline, not the hypotheses.")
+
+
+if __name__ == "__main__":
+    main()

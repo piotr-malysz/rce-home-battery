@@ -1,0 +1,134 @@
+"""Polish net-billing settlement for a prosumer paid at RCE.
+
+Rules as of 2026-12 (see PLAN.md, "Rules modelled"):
+- exported energy is valued at RCE x 1.23 and credited to the prosumer deposit;
+- a negative RCE credits nothing;
+- each monthly credit can pay for purchased energy for 12 months, oldest first;
+- what is left of a credit after 12 months is refunded up to a cap (30% under RCE, 20% under RCEm) and the rest
+  is forfeited;
+- the deposit pays for energy only, never for distribution or fixed charges.
+
+Two points are assumptions, flagged in PLAN.md as open questions:
+- a credit can already pay for energy bought in the month it was earned;
+- the refund cap is a share of the export value without the 1.23 factor (``refund_base_includes_factor=False``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+
+@dataclass(frozen=True)
+class NetBillingRules:
+    correction_factor: float = 1.23
+    deposit_months: int = 12
+    refund_cap_share: float = 0.30
+    refund_base_includes_factor: bool = False
+
+
+@dataclass(frozen=True)
+class ImportTariff:
+    """Cost of energy bought from the grid, PLN per kWh, VAT included.
+
+    ``energy_price`` is the seller's price, either a constant or a series aligned with the simulation index
+    (dynamic tariff). Only this part can be paid from the deposit. ``distribution_variable`` covers every per-kWh
+    charge that the deposit cannot pay (network, quality, RES, cogeneration fees). ``fixed_monthly`` covers
+    subscription and fixed network charges.
+    """
+
+    energy_price: float | pd.Series
+    distribution_variable: float
+    fixed_monthly: float = 0.0
+
+    def energy_price_series(self, index: pd.Index) -> pd.Series:
+        if isinstance(self.energy_price, pd.Series):
+            return self.energy_price.reindex(index)
+        return pd.Series(float(self.energy_price), index=index)
+
+    def marginal_price(self, index: pd.Index) -> pd.Series:
+        """Full cost of one more kWh imported (energy plus variable distribution)."""
+        return self.energy_price_series(index) + self.distribution_variable
+
+
+def export_value(rce_pln_per_kwh: pd.Series, export_kwh: pd.Series, factor: float = 1.0) -> pd.Series:
+    """Value of exported energy: negative RCE earns zero."""
+    return np.maximum(rce_pln_per_kwh, 0.0) * export_kwh * factor
+
+
+def settle(
+    flows: pd.DataFrame,
+    rce: pd.Series,
+    tariff: ImportTariff,
+    rules: NetBillingRules = NetBillingRules(),
+) -> pd.DataFrame:
+    """Monthly bill of a net-billing prosumer.
+
+    ``flows`` needs columns ``import_kwh`` (all energy taken from the grid) and ``export_kwh`` on a DatetimeIndex.
+    Returns one row per month with the deposit ledger and the cash paid.
+    """
+    idx = flows.index
+    local = idx.tz_localize(None) if idx.tz is not None else idx
+    month = local.to_period("M")
+    energy_cost = (tariff.energy_price_series(idx) * flows["import_kwh"]).groupby(month).sum()
+    dist_cost = (tariff.distribution_variable * flows["import_kwh"]).groupby(month).sum()
+    base_value = export_value(rce.reindex(idx), flows["export_kwh"]).groupby(month).sum()
+    credit = base_value * rules.correction_factor
+    refund_base = credit if rules.refund_base_includes_factor else base_value
+
+    months = energy_cost.index
+    lots: list[list] = []  # [month, remaining amount, refund cap]
+    rows = []
+    for m in months:
+        refund = forfeited = 0.0
+        # expire lots older than the deposit window, before this month's purchases
+        keep = []
+        for lot in lots:
+            if (m - lot[0]).n >= rules.deposit_months:
+                paid_back = min(lot[1], lot[2])
+                refund += paid_back
+                forfeited += lot[1] - paid_back
+            else:
+                keep.append(lot)
+        lots = keep
+        lots.append([m, float(credit.get(m, 0.0)), rules.refund_cap_share * float(refund_base.get(m, 0.0))])
+
+        due = float(energy_cost[m])
+        used = 0.0
+        for lot in lots:  # oldest first
+            take = min(lot[1], due - used)
+            lot[1] -= take
+            used += take
+            if used >= due:
+                break
+        rows.append(
+            {
+                "month": m,
+                "energy_cost": due,
+                "deposit_credit": float(credit.get(m, 0.0)),
+                "deposit_used": used,
+                "energy_paid_cash": due - used,
+                "distribution_cost": float(dist_cost[m]),
+                "fixed_cost": tariff.fixed_monthly,
+                "refund": refund,
+                "forfeited": forfeited,
+                "deposit_balance": sum(lot[1] for lot in lots),
+            }
+        )
+    out = pd.DataFrame(rows).set_index("month")
+    out["cash_paid"] = out["energy_paid_cash"] + out["distribution_cost"] + out["fixed_cost"] - out["refund"]
+    return out
+
+
+def deposit_shadow_price(bill: pd.DataFrame, rules: NetBillingRules = NetBillingRules()) -> float:
+    """Share of the credited deposit that turned into money: used for energy, refunded, or (for the balance still
+    open at the end of the sample) assumed worth the refund cap share. Used as the marginal value of one PLN of
+    deposit inside the optimiser; approximate, because the refund cap applies per month of export."""
+    credited = float(bill["deposit_credit"].sum())
+    if credited <= 0:
+        return 1.0
+    open_balance = float(bill["deposit_balance"].iloc[-1])
+    realised = float(bill["deposit_used"].sum() + bill["refund"].sum()) + rules.refund_cap_share * open_balance
+    return float(min(max(realised / credited, 0.0), 1.0))
