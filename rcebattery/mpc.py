@@ -156,10 +156,20 @@ def c2_rule(df: pd.DataFrame, battery: Battery, site: Site, device, export_value
     return pd.DataFrame(out, index=df.index, columns=[*FLOW_COLUMNS, "standby"])
 
 
+NOWCAST_STEPS = 8  # two hours of measured PV
+NOWCAST_FADE_STEPS = 16  # the correction fades out over four hours
+
+
 def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price: np.ndarray,
            lambda_by_month: pd.Series, wear_cost_per_kwh: float, pv_forecast: PvForecaster, kwp: float,
-           replan_steps: int = 4, correction_factor: float = 1.23) -> pd.DataFrame:
-    """C3: re-plan every ``replan_steps`` with forecasts, run each plan on the device in modes (module docstring)."""
+           replan_steps: int = 4, correction_factor: float = 1.23, terminal_value: float = 0.0,
+           export_floor: float | None = None, nowcast: bool = False) -> pd.DataFrame:
+    """C3: re-plan every ``replan_steps`` with forecasts, run each plan on the device in modes (module docstring).
+
+    Options (all off reproduces the registered C3): ``terminal_value`` credits energy left at the end of the horizon
+    (PLN per kWh); ``export_floor`` allows battery export only in steps whose export value reaches it; ``nowcast``
+    scales the next hours of the PV forecast by the ratio of measured to forecast PV over the last two hours
+    (clipped to 0.3-2), fading to no correction over four hours."""
     _check_inputs(df)
     pv, load, rce = (df[c].to_numpy(float) for c in ("pv_kwh", "load_kwh", "rce"))
     n = len(df)
@@ -180,6 +190,13 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
         end = day_end[min(d0 + 1, day.max())] + 1
         steps = np.arange(t0, end)
         pv_f = pv_forecast.forecast(t0, steps) * kwp
+        if nowcast and t0 >= NOWCAST_STEPS:
+            past = np.arange(t0 - NOWCAST_STEPS, t0)
+            expected = float(pv_forecast.forecast(t0, past).sum() * kwp)
+            if expected > 0.05 * NOWCAST_STEPS * STEP_HOURS * kwp:  # only in daylight with a meaningful forecast
+                ratio = float(np.clip(pv[past].sum() / expected, 0.3, 2.0))
+                fade = np.clip(1.0 - np.arange(len(steps)) / NOWCAST_FADE_STEPS, 0.0, 1.0)
+                pv_f = pv_f * (1.0 + (ratio - 1.0) * fade)
         load_f = profiles[d0, slot[steps]]
         price = rce[steps].copy()
         unknown = day[steps] > last_known_day
@@ -187,8 +204,9 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             guess = prices_by_day[d0, slot[steps][unknown]]
             price[unknown] = np.where(np.isnan(guess), np.nanmean(prices_by_day[d0]), guess)
         export_value = lam[month[steps] - 1] * correction_factor * np.maximum(price, 0.0)
+        cap_exp = None if export_floor is None else np.where(export_value >= export_floor, np.inf, 0.0)
         plan = _lp_window(pv_f, load_f, import_price[steps], export_value, battery, site,
-                          min(max(e, battery.e_min), battery.e_max), wear_cost_per_kwh)
+                          min(max(e, battery.e_min), battery.e_max), wear_cost_per_kwh, terminal_value, cap_exp)
         planned_deficit = load_f - np.minimum(pv_f, load_f)
         for j in range(min(replan_steps, end - t0)):
             t = t0 + j

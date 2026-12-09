@@ -114,13 +114,14 @@ def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules
             "lambda_by_month": pd.Series(lam_m.to_numpy(), index=[p.month for p in lam_m.index])}
 
 
-def _window(index: pd.DatetimeIndex) -> np.ndarray:
-    return ((index >= pd.Timestamp(REPORT[0], tz=TZ))
-            & (index < pd.Timestamp(REPORT[1], tz=TZ) + pd.Timedelta(days=1)))
+def _window(index: pd.DatetimeIndex, report: tuple[str, str] = REPORT) -> np.ndarray:
+    return ((index >= pd.Timestamp(report[0], tz=TZ))
+            & (index < pd.Timestamp(report[1], tz=TZ) + pd.Timedelta(days=1)))
 
 
-def _score(df: pd.DataFrame, flows: pd.DataFrame, tariff: ImportTariff, rules: NetBillingRules) -> dict:
-    win = _window(df.index)
+def _score(df: pd.DataFrame, flows: pd.DataFrame, tariff: ImportTariff, rules: NetBillingRules,
+           report: tuple[str, str] = REPORT) -> dict:
+    win = _window(df.index, report)
     g = grid_flows(flows).loc[win]
     ss = steady_state(g, df.loc[win, "rce"], tariff, rules)
     return {**{k: v for k, v in ss.items() if k != "lambda_by_month"}, "_lambda_by_month": ss["lambda_by_month"],
@@ -596,3 +597,118 @@ def write_stage2(res: dict, stage1: dict, stats: dict, out_dir: Path) -> None:
     res["ageing"].round(5).to_csv(out_dir / "ageing.csv", index=False)
     pd.Series(res["c3_sample"], name="household").to_csv(out_dir / "c3_sample.csv", index=False)
     (out_dir / "summary.md").write_text(summary_stage2(res, stage1, stats))
+
+
+# --- C3b: the revised controller, scored once on the stage 2 test sample ---------------------------------------------
+
+def run_household_c3b(name: str, df: pd.DataFrame, pv_forecast, options: dict, deposit: str,
+                      cfg: Config = Config()) -> tuple[list, list]:
+    """C3b on one household of the test sample: C0 as the saving reference, C1 for the deposit values, then C3b on the
+    median device with ``options`` (see ``mpc.c3_mpc``) and deposit learning ``deposit`` ("c1", "own", "damped")."""
+    from .mpc import c3_mpc
+
+    annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
+    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
+                      soc_initial=cfg.soc_min)
+    tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
+    rules = NetBillingRules()
+    imp_p = tariff.marginal_price(df.index).to_numpy(float)
+    wear = cfg.wear_cost(HEADLINE)
+    win = _window(df.index)
+    first = int(np.argmax(win))
+    dev = DEVICES[EVAL_DEVICE]
+    runs, ageing = [], []
+    for sizing in cfg.pv_sizings:
+        kwp = round(sizing * annual_mwh, 1)
+        d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
+        site = Site(export_cap_kw=kwp)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+
+        def add(label, flows, base=base):
+            sc = _score(d, flows, tariff, rules)
+            lam_m = sc.pop("_lambda_by_month")
+            runs.append({**base, "controller": label, "device": EVAL_DEVICE if label != "C0" else "-", **sc})
+            if label == "C3b":
+                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh
+                ageing.extend({**base, "controller": label, "device": EVAL_DEVICE, **r}
+                              for r in _ageing(flows, win, battery.capacity_kwh, soc0, ALL_COMBOS))
+            return lam_m.fillna(1.0)
+
+        add("C0", no_battery(d, site))
+        lam_c1 = add("C1", greedy(d, battery, site, dev))
+        lam = lam_c1
+        if deposit in ("own", "damped"):
+            first_pass = _score(d, c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **options),
+                                tariff, rules)["_lambda_by_month"].fillna(1.0)
+            lam = first_pass if deposit == "own" else (lam_c1 + first_pass.reindex(lam_c1.index).fillna(1.0)) / 2
+        add("C3b", c3_mpc(d, battery, site, dev, imp_p, lam, wear, pv_forecast, kwp, **options))
+    c0 = {r["pv_sizing"]: r["cost_pln"] for r in runs if r["controller"] == "C0"}
+    for r in runs:
+        r["saving_pln"] = c0[r["pv_sizing"]] - r["cost_pln"]
+    return runs, ageing
+
+
+def _job_c3b(args):
+    return run_household_c3b(*args)
+
+
+def run_c3b(inputs: dict[str, pd.DataFrame], pv_forecast, options: dict, deposit: str, sample: list[str],
+            cfg: Config = Config(), workers: int = 2) -> dict:
+    jobs = [(name, inputs[name], pv_forecast, options, deposit, cfg) for name in sample]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_job_c3b, jobs))
+    runs = pd.DataFrame([r for rs, _ in results for r in rs])
+    ageing = pd.DataFrame([a for _, ag in results for a in ag])
+    valued, _ = economics(runs, ageing, cfg)
+    return {"runs": runs, "ageing": valued, "config": cfg, "options": options, "deposit": deposit, "sample": sample}
+
+
+def summary_c3b(res: dict, stage1: dict, stage2: dict) -> str:
+    """C3b against C1, C2 and C3 (stage 2) and C* (stage 1) on the same households, net of ageing."""
+    sample = res["sample"]
+
+    def head(a):
+        a = a[a["household"].isin(sample) & (a["device"] == EVAL_DEVICE)]
+        return a[(a["model"] == HEADLINE[0]) & (a["scenario"] == HEADLINE[1])]
+
+    parts = [head(res["ageing"]), head(stage2["ageing"][stage2["ageing"]["controller"].isin(["C2", "C3", "C3_naive"])]),
+             head(stage1["ageing"][stage1["ageing"]["controller"].isin(["C1", "Cstar_head"])])]
+    h = pd.concat(parts)
+    runs = pd.concat([res["runs"], stage2["runs"], stage1["runs"][stage1["runs"]["controller"] == "Cstar_head"]])
+    runs = runs[runs["household"].isin(sample) & runs["device"].isin([EVAL_DEVICE])]
+    out = []
+    for z in res["config"].pv_sizings:
+        piv = h[h["pv_sizing"] == z].pivot_table(index="household", columns="controller", values="net_value_pln")
+        rows = []
+        for c in ["C2", "C3_naive", "C3", "C3b"]:
+            g = (piv[c] - piv["C1"]).to_numpy()
+            lo, hi = _boot_median(g)
+            share = (piv[c] - piv["C1"]) / (piv["Cstar_head"] - piv["C1"])
+            rr = runs[(runs["pv_sizing"] == z) & (runs["controller"] == c)]
+            rows.append({"vs C1": c, "net value gained, PLN/yr": f"{np.median(g):,.0f} ({lo:,.0f} to {hi:,.0f})",
+                         "better off": f"{(g > 0).mean():.0%}", "share of C*'s gain": f"{share.median():.0%}",
+                         "battery export, kWh": f"{rr['battery_export_kwh'].median():,.0f}",
+                         "grid import, kWh": f"{rr['import_kwh'].median():,.0f}",
+                         "forfeited, PLN": f"{rr['forfeited_pln'].median():,.0f}"})
+        d3 = (piv["C3b"] - piv["C3"]).to_numpy()
+        lo, hi = _boot_median(d3)
+        a = res["ageing"][(res["ageing"]["pv_sizing"] == z) & res["ageing"]["household"].isin(sample)]
+        mat = a.groupby(["model", "scenario"])["net_value_pln"].median().round(0).reset_index()
+        out.append(f"""## PV {z:g} kWp per MWh of annual load
+
+{_md(pd.DataFrame(rows))}
+C3b - C3: median {np.median(d3):,.0f} PLN/yr (95 % interval of the median {lo:,.0f} to {hi:,.0f}); better for
+{(d3 > 0).mean():.0%} of households.
+
+C3b net value by ageing model and scenario (median, PLN/yr):
+
+{_md(mat)}
+""")
+    opts = ", ".join(f"{k}={v}" for k, v in res["options"].items()) or "none"
+    return f"""# C3b on the test period (scored once)
+
+C3b = C3 with {opts}; deposit learning: {res['deposit']}. Chosen on the development run (results/c3_dev) by the rule
+registered in PLAN.md, then run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to
+{REPORT[1]}), median device, headline ageing. C1 and C* from stage 1, C2 and C3 from stage 2.
+
+""" + "".join(out)

@@ -91,8 +91,41 @@ def main(argv: list[str] | None = None) -> None:
     b2.add_argument("--workers", type=int, default=2)
     b2.add_argument("--stage1", type=Path, default=Path("results/backtest_stage1"))
     b2.add_argument("--out", type=Path, default=Path("results/backtest_stage2"))
+    b3 = sub.add_parser("c3b", help="the revised C3, scored once on the stage 2 test sample")
+    b3.add_argument("--htw-zip", type=Path, required=True)
+    b3.add_argument("--options", default="{}", help='JSON, e.g. {"terminal_value": 0.4, "nowcast": true}')
+    b3.add_argument("--deposit", default="c1", choices=["c1", "own", "damped"])
+    b3.add_argument("--workers", type=int, default=2)
+    b3.add_argument("--stage1", type=Path, default=Path("results/backtest_stage1"))
+    b3.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
+    b3.add_argument("--out", type=Path, default=Path("results/c3b_test"))
     args = parser.parse_args(argv)
-    if args.cmd == "backtest2":
+    if args.cmd == "c3b":
+        import json
+
+        import pandas as pd
+
+        from . import evaluate
+        from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
+        from .mpc import PvForecaster, previous_runs
+
+        prices = rce(*evaluate.PERIOD)
+        weather = open_meteo_tilted(evaluate.LAT, evaluate.LON, *evaluate.PERIOD)
+        pv = hold_steps(pv_from_weather(weather, scale=evaluate.PV_SCALE), prices.index)
+        fc = PvForecaster.build(previous_runs(CACHE / "open-meteo" / "prevruns_52.23_21.01_t35_az0.json"), pv,
+                                prices.index, evaluate.PV_SCALE)
+        sample = list(pd.read_csv(args.stage2 / "c3_sample.csv")["household"])
+        load = htw_households(args.htw_zip)[sample]
+        inputs = evaluate.build_inputs(load, prices, pv)
+        res = evaluate.run_c3b(inputs, fc, json.loads(args.options), args.deposit, sample, workers=args.workers)
+        args.out.mkdir(parents=True, exist_ok=True)
+        res["runs"].round(4).to_csv(args.out / "runs.csv", index=False)
+        res["ageing"].round(5).to_csv(args.out / "ageing.csv", index=False)
+        stage1 = {k: pd.read_csv(args.stage1 / f"{k}.csv") for k in ("runs", "ageing")}
+        stage2 = {k: pd.read_csv(args.stage2 / f"{k}.csv") for k in ("runs", "ageing")}
+        (args.out / "summary.md").write_text(evaluate.summary_c3b(res, stage1, stage2))
+        print((args.out / "summary.md").read_text())
+    elif args.cmd == "backtest2":
         import pandas as pd
 
         from . import evaluate

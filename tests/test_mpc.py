@@ -78,3 +78,25 @@ def test_c3_keeps_balances_and_beats_c1_on_this_fortnight():
         return float((g["import_kwh"] * 1.02 - g["export_kwh"] * value).sum())
 
     assert cost(f) <= cost(greedy(df, battery, site, dev)) + 1e-6
+
+
+def test_lp_options_terminal_value_and_export_cap():
+    from rcebattery.controllers import _lp_window
+
+    df, battery, site = _setup(days=2)
+    n = len(df)
+    args = (df["pv_kwh"].to_numpy(), df["load_kwh"].to_numpy(), np.full(n, 1.02),
+            np.maximum(df["rce"].to_numpy(), 0) * 1.23, battery, site, 4.0, 0.19)
+    plain = _lp_window(*args)
+    kept = _lp_window(*args, terminal_value=2.0)
+    no_export = _lp_window(*args, dis_exp_max=np.zeros(n))
+    assert kept[-1, 8] >= plain[-1, 8] - 1e-9 and kept[-1, 8] > battery.e_min + 1e-6
+    assert np.allclose(no_export[:, 5], 0.0)
+
+
+def test_c3_export_floor_blocks_battery_export():
+    df, battery, site = _setup(days=7)
+    f = c3_mpc(df, battery, site, DEVICES["median"], np.full(len(df), 1.02), pd.Series(1.0, index=range(1, 13)), 0.0,
+               _perfect_pv(df, 1.0), 1.0, export_floor=np.inf, nowcast=True, terminal_value=0.4)
+    assert np.allclose(f["dis_exp"], 0.0)
+    assert np.allclose(f["pv_load"] + f["dis_load"] + f["imp"], df["load_kwh"])

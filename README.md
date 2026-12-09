@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2 rule, C3 MPC on archived forecasts) done; quantile controller C4 next.** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 next.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -15,7 +15,7 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 | `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule; PV and battery serve the house first | yes |
 | `plant.py` | the installation the controllers run on: part-load discharge losses (Schmidt-Sauer form) and standby, three device archetypes from the HTW Stromspeicher-Inspektion 2026; executes any controller's setpoints | yes |
 | `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh for the optimiser; a quick rainflow-and-Miner model for tests | yes |
-| `mpc.py` | causal controllers: C2 price rule; C3 hourly MPC on archived Open-Meteo forecasts (lead chosen by availability, 30-day bias correction), seven-day load profile, persistence prices before 15:00 | yes |
+| `mpc.py` | causal controllers: C2 price rule; C3 hourly MPC on archived Open-Meteo forecasts (lead chosen by availability, 30-day bias correction), seven-day load profile, persistence prices before 15:00; options for C3b (export floor, terminal value, nowcast) | yes |
 | `evaluate.py` | backtest stage 1: C0, C1 and C* on quarter-hour RCE 2025-10 to 2026-11, steady-state net-billing bill, deposit valued by month, ageing under nine model-scenario combinations, NPV with and without PME2 | parts (inputs, deposit, subsidy); full run from the CLI |
 | `fieldcheck.py` | C1 on 74 HTW households with PVGIS PV, aged over 10 years, compared with field data | yes (synthetic); full run needs the HTW zip |
 | `economics.py` | NPV with replacement at a state-of-health threshold | yes |
@@ -46,6 +46,16 @@ self-consumption). A model-predictive controller on archived weather forecasts (
 too much from the battery and buys it back. With larger PV (1.5 kWp per MWh) no causal controller adds more than
 about 40 PLN a year. See results/backtest_stage2/summary.md.
 
+## C3b, in short
+
+The registered C3 lost money against self-consumption on a separate development period (October 2024 to
+September 2025) because it sold stored energy below what the house later paid for it. The fix chosen there by a
+pre-registered rule, allowing battery export only when its value beats the import price plus wear, was then run
+once on the test period: +345 PLN a year over self-consumption at PV 1.0 kWp per MWh (88 % of what perfect
+foresight adds) and +213 at PV 1.5, better for every household and under every ageing model. Part of the gain is
+slower calendar ageing, because the controller charges later. The battery still does not pay for itself under the
+headline ageing model. See results/c3b_test/summary.md.
+
 Next: forecast-driven controllers C2-C4, 2026 distribution tariffs, replacement cost scenarios, the walk-forward
 backtest.
 
@@ -57,6 +67,8 @@ rcebat demo            # synthetic fortnight; tests the pipeline, not the hypoth
 rcebat fieldcheck --htw-zip path/to/csv_1min.zip   # about 10 minutes on two cores
 rcebat backtest --htw-zip path/to/csv_1min.zip     # stage 1, about an hour on two cores
 rcebat backtest2 --htw-zip path/to/csv_1min.zip    # stage 2 (needs stage 1 results), about an hour; pip install .[fast]
+PYTHONPATH=. python analysis/c3_dev.py              # C3 revision on the development period (2024-10 to 2025-09)
+rcebat c3b --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.21}'   # C3b, scored once on the test sample
 pytest
 ruff check .
 ```

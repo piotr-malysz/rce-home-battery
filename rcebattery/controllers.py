@@ -127,8 +127,13 @@ def _lp_window(
     site: Site,
     e0: float,
     wear_cost_per_kwh: float,
+    terminal_value: float = 0.0,
+    dis_exp_max: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Solve one window. Variables per step, in FLOW_COLUMNS order (built with array operations)."""
+    """Solve one window. Variables per step, in FLOW_COLUMNS order (built with array operations).
+
+    ``terminal_value`` credits each kWh left in the battery at the end of the window (PLN/kWh); ``dis_exp_max``
+    caps battery export per step (kWh), e.g. zero where exporting is not allowed."""
     n = len(pv)
     k = len(FLOW_COLUMNS)
     PV_LOAD, PV_CH, PV_EXP, CURT, DIS_LOAD, DIS_EXP, IMP, GRID_CH, SOC = range(k)
@@ -141,6 +146,7 @@ def _lp_window(
     c[:, PV_EXP] = -np.asarray(export_price)
     c[:, DIS_EXP] = -np.asarray(export_price) + wear_cost_per_kwh
     c[:, DIS_LOAD] = wear_cost_per_kwh
+    c[-1, SOC] -= terminal_value
 
     def block(row_of_t, terms):
         rows = np.concatenate([row_of_t for _ in terms])
@@ -183,6 +189,8 @@ def _lp_window(
     if not site.allow_grid_charging:
         hi[:, GRID_CH] = 0.0
     lb[:, PV_LOAD] = hi[:, PV_LOAD] = np.minimum(pv, load)
+    if dis_exp_max is not None:
+        hi[:, DIS_EXP] = np.minimum(hi[:, DIS_EXP], dis_exp_max)
     if _highspy is not None:
         return _solve_highspy(c.ravel(), a_eq, b_eq, a_ub, b_ub, lb.ravel(), hi.ravel()).reshape(n, k)
     res = linprog(c.ravel(), A_ub=a_ub, b_ub=b_ub, A_eq=a_eq, b_eq=b_eq,

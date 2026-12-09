@@ -329,6 +329,53 @@ results/backtest_stage2/.
   no threshold). H1 and H2 need C4 and stay open.
 - **Solver:** the LP is unchanged; `highspy` calls HiGHS directly when installed (same optimum, tested).
 
+## C3 revision: development protocol (fixed 2026-12-09, 17:55, before any development run)
+
+The stage 2 period stays the test period. C3b is developed on other data and scored on the test period once.
+- **Development data:** 2024-08-01 to 2025-09-30, scored 2024-10-01 to 2025-09-30 (RCE hourly then, published by
+  PSE as four equal quarter-hours); weather, archived forecasts and load mapping as in stage 2; PV 1.0 kWp per MWh;
+  median device; headline ageing. Households: the 49 outside the stage 2 test sample, sorted by annual load, every
+  fifth from the first (10 households).
+- **Variants** (all plan with C1's monthly deposit values, one pass): V0 = C3 as registered; V1a, V1b = terminal
+  value of 0.40 and 0.79 PLN per kWh left in the battery at the end of the horizon (0.79 = (import price - wear)
+  x discharge efficiency, the value if the kWh later serves the house; 0.40 half that); V2 = battery export only
+  where its value reaches the import price plus wear (1.21 PLN/kWh, C2's threshold); V3 = nowcast from the last two
+  hours of measured PV; V4a = V1a + V2 + V3; V4b = V1b + V2 + V3. Deposit learning on V4a: C1's ledger (one pass),
+  own ledger (two passes), damped (mean of the two).
+- **Selection:** the variant with the highest median net-value gain over C1 on the development households; among
+  variants within 10 PLN/yr of the best, the one with the fewest options. The same rule picks the deposit learning
+  (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
+- **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
+
+## C3b on the test period: result (2026-12-09, scored once)
+
+results/c3b_test/summary.md (`rcebat c3b --options '{"export_floor": 1.21}'`). Test sample of 25 households,
+median device, net of headline ageing; PV 1.0 kWp per MWh first, 1.5 in brackets.
+- **C3b - C1: +345 (+213) PLN/yr**, 95 % interval of the median 336 to 361 (185 to 227), better for every household;
+  88 % (74 %) of C*'s gain, against 37 % (15 %) for the registered C3 and 68 % (15 %) for C2. C3b - C3: +213 (+144).
+- **Where it comes from:** bill +258 (+54), ageing cost lower by 88 (142) PLN/yr. C3b waits to charge, so the mean SoC
+  falls from 0.48 to 0.35 (0.54 to 0.38) and calendar ageing with it; C* plans only the cycle wear and charges
+  less carefully, which is why C3b gets so close to it. At PV 1.5 most of the gain is ageing, so it rests on the
+  calendar part of the ageing model.
+- **Across ageing models** the gain over C1 stays positive for every household: +314 to +375 (+138 to +260) PLN/yr
+  over the seven model-scenario combinations.
+- **The battery still does not pay:** C3b's net value under the headline model is -166 (-425) PLN/yr; it is positive
+  only under the BLAST models as identified in the lab (+330 to +482 at PV 1.0).
+- The development period had hourly RCE; the choice carried over to the quarter-hour test period.
+
+## C3 revision: development result and choice (2026-12-09, 18:30, before the test run)
+
+results/c3_dev/ (`analysis/c3_dev.py`). Median over the 10 development households, net of headline ageing, gain over
+C1 in PLN/yr (share of C*'s gain): C* +415; V0 (C3 as registered) -25 (-6 %); V1a -16; V1b +125 (30 %);
+V2 +308 (85 %); V3 -19; V4a +278 (76 %); V4b +269 (71 %). Deposit learning on V4a made no difference (with the export
+floor nothing is forfeited, so every ledger gives lambda = 1).
+- **Choice by the registered rule: C3b = V2**, C3 with battery export allowed only where its value reaches the
+  import price plus wear (1.21 PLN/kWh), deposit values from C1's ledger, one pass. No other variant came within
+  10 PLN/yr of V2.
+- Reading: on a second period and other households the registered C3 does not beat plain self-consumption; the
+  loss comes from selling stored energy at prices below what the house later pays for it. The terminal value helps
+  only at its full level, the nowcast not at all, and adding them to the export floor costs about 30 PLN/yr.
+
 ## Backtest stage 2: results (2026-12-09)
 
 Full tables in results/backtest_stage2/summary.md. Net value after headline ageing, median device, PLN/yr; PV 1.0
