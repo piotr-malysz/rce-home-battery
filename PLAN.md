@@ -70,10 +70,11 @@ Forecasts and decisions:
 
 ## Information timing
 
-RCE is derived from the day-ahead market and published around 14:00 for the next day. At the evening decision
-point, prices for the next day are therefore known. Price uncertainty enters through:
+RCE is derived from the day-ahead market and published in the early afternoon for the next day; the backtest treats
+next-day prices as known from 15:00 (conservative; changed from 14:00 in the review of 2026-12-09). At the evening
+decision point, prices for the next day are therefore known. Price uncertainty enters through:
 - the value of energy held over midnight into the day after (D+2 prices, not yet known);
-- decisions taken before 14:00.
+- decisions taken before 15:00.
 The larger uncertainty is in PV output and household load, which are forecast in every controller except C*.
 
 ## Data
@@ -237,6 +238,61 @@ annual MWh, battery kWh = kWp, 0.5 C, SoC 5-100%, 10 years at 20 C. Results in r
   quarter-hour midpoints. Holding each value over its hour, as a first exploratory run did, shifts PV about 20
   minutes late.
 
+## Review of 2026-12-09: what to improve (before any backtest)
+
+Found by a literature, code and rules search after the field check. Ordered by how much each item can move the
+answer. Nothing here changes the registered hypotheses; items marked *model* change the evaluation model and must be
+done, or explicitly dropped, before the first backtest run.
+
+Ageing
+1. *model* **Third ageing model: Naumann et al. as published.** TUM's simses (BSD-3, v2.1.1) carries the published
+   coefficients of the Naumann calendar (2018, sqrt-time, temperature and SoC stress) and cycle (2020, sqrt-FEC,
+   C-rate and depth stress) models. A scratch run on three HTW households under C1 at 20 C gives about 2.0 points a
+   year over 8 years (calendar share 0.68-0.75) without any scalar, against 1.13 for NREL's re-identification of the
+   same data. So the lab-to-field gap of the field check may be mostly a matter of which fit of the lab data is
+   used. Implement as `naumann_lfp`, reproduce simses on a test path, and report it beside the BLAST models; the
+   `field` scalar then becomes a sensitivity, not the headline. (https://pypi.org/project/simses/,
+   https://tum-ees.github.io/simses/)
+2. **LFP-only field target.** Figgener et al. measured first-generation systems and validated the method on NMC, LMO
+   and LFP; the per-system chemistry is in the paper's supplement and Figgener's thesis (RWTH, ISEA vol. 177). Use
+   the LFP systems' fade if they can be told apart. The Zenodo data (CC BY 4.0) also hold pack and room temperature
+   at 1 s: use them for the battery temperature instead of a constant 20 C.
+3. **Value of fade, not cost of capacity.** `wear_cost_per_kwh` charges capex / 20 % of fade per point, as if every
+   kWh of capacity were worth its price. For a household whose battery is larger than its daily surplus, lost
+   capacity is worth much less. Collath et al. (Applied Energy 348, 2023, 121531; code at
+   gitlab.lrz.de/open-ees-ses/aging-aware-MPC) find that an ageing cost tuned by lifetime simulation beats one set
+   from the battery price, and that a linearised calendar term adds about 29 % lifetime profit over a
+   throughput-only cost. Plan: tune the wear cost per household by lifetime simulation (C3/C4), and add a linear
+   SoC-level penalty for calendar ageing in the LP.
+
+Control
+4. **Delayed charging as a cheap controller (C1b).** Charging toward the PV peak instead of at first surplus keeps
+   the mean SoC lower and ages the battery less (Figgener et al.; HTW Berlin's "Dein Stromspeicher kann mehr"
+   campaign). Under RCE it is also price-aware: in June 2026 the daily midday minimum RCE had a median of 0.09
+   PLN/kWh against an evening maximum of 0.91, with 127 negative quarter-hours (PSE API, fetched 2026-12-09). A rule
+   needing only a PV forecast may capture much of C3's value.
+5. **Benchmark against controllers households actually run:** EMHASS (LP, HiGHS, MPC; Home Assistant) and batcontrol
+   (dynamic tariffs); the Home Assistant RCE integration (ha_rce) shows next-day prices from about 15:00, so the
+   information timing uses 15:00, not 14:00.
+6. **Causal weather forecasts:** Open-Meteo's Single Runs API serves individual archived runs by initialisation time
+   (ECMWF IFS HRES from March 2024, other models from 2026-04-02); the Historical Forecast API stitches runs and is
+   not causal. C3/C4 use Single Runs.
+
+Rules and economics
+7. **PME2 subsidy (call 2026-10-20 to 2027-10-01):** the lowest of 30 % of eligible cost, 800 PLN per kWh and 16 000
+   PLN (8 000 for net-metering); at least 10 kWh; battery cost at most 3 000 PLN/kWh; EMS and backup (island)
+   operation required; up to 2 000 PLN more for EU-made storage. The 10 kWh floor creates a step in the NPV across
+   capacity (H3, H5); backup hardware adds cost.
+8. **Deposit at a change of seller (from 2027-01-17):** the old seller must pay out the unused overpayment by the end
+   of the following month. If this payout is not capped at the 30 % refund share, switching seller turns the
+   deposit into cash and the shadow price lambda moves toward 1. Read the amending act before the first run.
+9. **Capex scenarios:** sun.store averages for September 2026, hardware only: 94 EUR/kWh (low-voltage), 154
+   (high-voltage, budget), 315 (high-voltage, premium). Add installation, inverter and backup from quotes.
+
+Data
+10. No open data set of quarter-hour loads for many Polish households was found. Lerta (4 Polish households, 6 s,
+    CC BY-SA 4.0, Zenodo 5608475) can check the daily shape only; HTW stays the main load set.
+
 ## Open before the first run
 
 - Confirm with an operator or seller whether import and export are netted per quarter-hour or per hour.
@@ -247,3 +303,4 @@ annual MWh, battery kWh = kWp, 0.5 C, SoC 5-100%, 10 years at 20 C. Results in r
 - Battery temperature: indoor installations are taken as 20 C; a garage or outdoor case (PVGIS 2 m air temperature,
   damped) is a sensitivity still to build.
 - Replacement cost per kWh for the wear cost and NPV: from the price index, once chosen.
+- Whether the deposit payout at a change of seller (from 2027-01-17) is capped (item 8 of the review above).
