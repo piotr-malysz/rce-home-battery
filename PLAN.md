@@ -289,6 +289,23 @@ Rules and economics
 9. **Capex scenarios:** sun.store averages for September 2026, hardware only: 94 EUR/kWh (low-voltage), 154
    (high-voltage, budget), 315 (high-voltage, premium). Add installation, inverter and backup from quotes.
 
+System losses and cost metrics (exploratory checks of 2026-12-09, results/checks/2026-12-09_losses_lcos.md)
+11. *model* **Part-load and standby losses in the evaluation.** The constant 0.95/0.95 efficiencies hide the losses
+    that HTW's Stromspeicher-Inspektion 2026 measures: standby 4-64 W and discharge efficiency at 100 W from 66 to
+    86 %. With a Schmidt-Sauer loss curve P_loss = p0 + k1 P + k2 P^2 fitted to those figures, the battery's saving
+    under C1 falls by 2 % (best device), 9 % (median) and 32 % (worst named device), median over the households, at
+    15-minute resolution (a lower bound). That is the size of the controller effects H1 tests, so every result is
+    reported for three device archetypes (best, median, worst), scored ex post like ageing. In the LP the fixed
+    loss p0 needs a binary per step (MILP in HiGHS) or is dropped; test whether it changes decisions.
+12. **LCOS as a cross-check of H5.** A one-line levelised cost reproduces the investment question before the
+    backtest: at 2000 PLN/kWh installed with PME2, a 10 kWh battery costs about 1.1-1.2 PLN per kWh delivered over
+    10 years, against an avoided import price of 0.96-1.10 PLN/kWh (G11 2026). The backtest's NPV must agree with
+    this order of magnitude; service life (10 vs 15 years) and capex move LCOS far more than the fade rate does.
+13. **Voltage-driven PV trips (not quantified).** Inverters disconnect when the 10-minute mean voltage exceeds 253 V
+    (instantly above 264 V); while disconnected, the house buys from the grid. A battery that charges at the PV
+    peak lowers export and so the voltage rise (roughly R P / U on a resistive LV feeder), adding value outside the
+    tariff. No open voltage data for Polish feeders were found; at most a scenario, not a headline.
+
 Data
 10. No open data set of quarter-hour loads for many Polish households was found. Lerta (4 Polish households, 6 s,
     CC BY-SA 4.0, Zenodo 5608475) can check the daily shape only; HTW stays the main load set.
