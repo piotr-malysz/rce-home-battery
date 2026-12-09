@@ -83,13 +83,13 @@ The larger uncertainty is in PV output and household load, which are forecast in
 | PSE API v2, api.raporty.pse.pl | rce-pln (RCE, from 2024-06-14 in the API), his-wlk-cal (PV, wind, demand) | free, no key | no licence found: downloaded at run time, not redistributed, vintage recorded |
 | ENTSO-E Transparency (entsoe-py) | PL day-ahead prices, load and RES forecasts | free token | download at run time |
 | Open-Meteo | historical weather, archived forecast runs (no look-ahead) | free, non-commercial | CC BY 4.0 |
-| PVGIS (JRC) | hourly PV output by location | free | no restrictions |
-| HTW Berlin load profiles | 74 single-family households, 1 s | free | cite Tjaden et al. |
+| PVGIS (JRC) | hourly PV output by location (SARAH3: instantaneous values at minute 10 of each UTC hour) | free | reuse with attribution |
+| HTW Berlin load profiles | 74 single-family households, 2010; the 1-minute version is used | free (password-protected share) | readme states "CC-BY-NV-4.0": cite Tjaden et al., not redistributed |
 | WPuQ (Schlemminger et al. 2022, Sci. Data 9, 56) | 38 houses, 10 s, with heat pumps | open | cite |
 | Own CSIRE / Moje IRE export | 15-min import and export of one Polish household | private | validation only, not published |
 | OSD standard profiles (IRiESD) | G11, G12 profiles | public | baseline |
-| Naumann LFP data, BLAST-Lite | LFP calendar and cycle ageing | open; BSD-3 code | ageing model and its check |
-| Figgener field data | home storage operation and fade | open (Zenodo) | calibration check |
+| Naumann LFP data, BLAST-Lite | LFP calendar and cycle ageing | data CC BY 4.0 on Mendeley, but file downloads sit behind a bot challenge; BLAST-Lite BSD-3 | NREL's model identified on these data is vendored (see notes) |
+| Figgener field data | 21 home storage systems, 2015-2022, 1 s (146 GB) | open (Zenodo), CC BY 4.0 | published fade rate used as the calibration target |
 | sun.store / battery.index, retail quotes | battery cost per kWh | public | cost scenarios |
 
 TGE data are licensed and are not used. Static files are pinned by SHA-256.
@@ -105,16 +105,27 @@ TGE data are licensed and are not used. Static files are pinned by SHA-256.
 | C4 | as C3 with quantile forecasts (scenarios or guard bands) | causal |
 | C* | perfect-foresight LP | ex post, upper bound |
 
-Ageing enters the objective of C3, C4 and C* as a cycle-depth cost (piecewise linear, Xu et al.) plus a penalty
-on time spent at high SoC (calendar). Variants without the ageing term are run to measure its effect.
+Ageing enters the objective of C3, C4 and C* as a wear cost per kWh discharged, derived from the evaluation model's
+cycle fade per equivalent full cycle (`ageing.wear_cost_per_kwh`, values in results/fieldcheck/summary.md) for the
+same model and scenario that scores the run. A cycle-depth cost (piecewise linear, Xu et al.) and a penalty on time
+at high SoC are later refinements. Variants without the ageing term are run to measure its effect.
 
 ## Ageing evaluation
 
-All controllers are scored on the same ex-post ageing model, independent of the cost used inside the optimiser:
-- rainflow counting of the full SoC path (own code, checked against the `rainflow` package, ASTM E1049);
-- cycle fade per counted cycle and calendar fade per SoC and temperature dwell, from the Naumann LFP model;
-- cross-check with BLAST-Lite `Lfp_Gr_250AhPrismatic`;
+All controllers are scored on the same ex-post ageing model, independent of the cost used inside the optimiser.
+Revised 2026-12-09 after the field check below, before any backtest:
+- models: NREL BLAST-Lite `Lfp_Gr_250AhPrismatic` (large-format LFP, the cell format of current home batteries) and
+  `Lfp_Gr_SonyMurata3Ah_Battery` (identified by NREL on the Naumann et al. TUM data), vendored in
+  `rcebattery/_blast`. Both count cycles by rainflow and track calendar and cycle loss separately;
+- the year's SoC path is repeated over the battery's life at a constant cell temperature, 20 C (10-30 C reported);
+- each model runs under three `degradation_scalar` scenarios: `lab` (1.0), `pack` (1.33, BLAST-Lite's rule of thumb
+  that packs live 20-30% shorter than cells) and `field` (3.65 and 3.74, fitted so that C1 loses 2.5 points a
+  year, the middle of Figgener et al.'s 2-3; the 2 and 3 point fits are 2.6-4.9);
+- **headline:** `lfp_250ah` with `field`. The other five combinations are reported beside every headline number, and
+  a conclusion whose sign changes across them is reported as model-dependent, not as a finding;
 - replacement at 80% (sensitivity 70%) state of health.
+The quick rainflow-and-Miner model in `ageing.py` keeps illustrative parameters and is used only in tests and the
+synthetic demo.
 
 ## Hypotheses
 
@@ -149,6 +160,9 @@ equivalent full cycles a year under C1). A null result for H1 or H2 is reported 
 - Rainflow output matches the reference package on random and recorded SoC paths.
 - C1 on a German profile reproduces the order of magnitude of Figgener et al.: about 200 equivalent full cycles and
   2-3 points of fade per year. If it does not, the ageing model is recalibrated before any hypothesis is tested.
+  Done 2026-12-09 (`rcebat fieldcheck`, results/fieldcheck/summary.md): cycles pass (median 229 a year, range
+  155-251, over 74 households); fade did not (about 1 point a year as identified in the lab), so the `field`
+  scenario was added. See "Field check of the ageing model" below.
 
 ## Repository layout
 
@@ -158,11 +172,14 @@ rcebattery/
     tariffs.py      net-billing deposit (x1.23, 12 months, refund cap), distribution and seller tariffs
     forecasts.py    PV and load forecasts, point and quantile; D+1 price forecast
     controllers.py  C0-C4 and C* (LP via HiGHS)
-    ageing.py       rainflow, Naumann LFP calendar and cycle model, BLAST-Lite cross-check
+    ageing.py       BLAST-Lite LFP models with scalar scenarios, wear cost for the optimiser; quick rainflow model
+    _blast/         vendored NREL BLAST-Lite code (BSD-3)
+    fieldcheck.py   C1 on HTW households with PVGIS PV, ageing against field benchmarks
     economics.py    NPV, replacement, subsidy, capex scenarios
     evaluate.py     walk-forward runs, block bootstrap
     report.py, cli.py
 tests/
+results/fieldcheck/summary.md
 results/summary.md
 ```
 
@@ -189,6 +206,37 @@ Reference only unless the licence allows reuse in an MIT project.
   for a real household is an empirical question of the backtest, reported per household.
 - **Refund base.** The refund cap is applied to the export value without the 1.23 factor; flagged below.
 
+## Field check of the ageing model (2026-12-09, before any backtest)
+
+Setup: C1 on the 74 HTW Berlin households (2010 load) with PVGIS PV for Warsaw (2010 weather), PV kWp = 1.5 x
+annual MWh, battery kWh = kWp, 0.5 C, SoC 5-100%, 10 years at 20 C. Results in results/fieldcheck/.
+
+- **Cycles:** median 229 equivalent full cycles a year (155-251), mean SoC 0.43, self-sufficiency 0.67. In line with
+  the field order of magnitude.
+- **Fade as identified in the lab is too slow.** Mean over 8 years: 0.98 points a year (`lfp_250ah`) and 1.13
+  (`lfp_sony_murata`); with the pack rule of thumb 1.20 and 1.33. Field: 2-3. The models are scaled up by 3.65 and
+  3.74 in the `field` scenario.
+- **The field target is probably high for current LFP.** Figgener et al. measured first-generation systems, and their
+  method was validated on NMC, LMO and LFP; the published average does not single out LFP. Hence `lab` and `pack`
+  stay in every table.
+- **The two models disagree on what ages the battery.** Calendar share of 10-year fade under C1: 0.19-0.25
+  (`lfp_250ah`) against 0.56-0.77 (`lfp_sony_murata`). So the cycle wear cost differs by a factor of about 2-3:
+  0.16 vs 0.06 PLN per kWh delivered at `lab` and 0.48 vs 0.26 at `field`, per 1000 PLN/kWh of replacement cost.
+  That is of the order of tenths of a PLN per kWh, where the evening-minus-midday RCE spread also lies (to be
+  measured in the backtest), so the choice of ageing model can decide whether dispatching for price pays. It is the
+  reason all six combinations are carried to the backtest.
+- **H4 is model-dependent before it is tested.** Under C1 with HTW loads, calendar fade is above 30% of total with
+  `lfp_sony_murata` and below with `lfp_250ah`. H4 stays as registered and is reported per model.
+- **Temperature:** fade rises with temperature for `lfp_sony_murata` (0.71 to 1.41 points a year, 10 to 30 C, lab)
+  but not for `lfp_250ah`, whose cycling loss is highest in the cold (1.01 at 10 C, 0.91 at 20 C).
+- **Deviation from the plan:** the plan said the ageing parameters would be fitted to the Naumann et al. data. The
+  Mendeley file downloads are behind a bot challenge that was not circumvented, so NREL's published identification
+  on the same data (Gasper et al. 2022) is used instead of an own fit.
+- **PV timing:** PVGIS-SARAH values are instantaneous at minute 10 of each UTC hour (summer output at 06:10 and
+  15:10 UTC is equal, symmetric about solar noon near 10:40 UTC in Warsaw). `data.to_steps` interpolates them to the
+  quarter-hour midpoints. Holding each value over its hour, as a first exploratory run did, shifts PV about 20
+  minutes late.
+
 ## Open before the first run
 
 - Confirm with an operator or seller whether import and export are netted per quarter-hour or per hour.
@@ -196,3 +244,6 @@ Reference only unless the licence allows reuse in an MIT project.
 - Settle the grid-charging question with a legal source before it enters any headline result.
 - Check in the act whether the refund cap applies to the export value with or without the 1.23 factor, and whether
   a month's credit can pay for energy bought in the same month.
+- Battery temperature: indoor installations are taken as 20 C; a garage or outdoor case (PVGIS 2 m air temperature,
+  damped) is a sensitivity still to build.
+- Replacement cost per kWh for the wear cost and NPV: from the price index, once chosen.

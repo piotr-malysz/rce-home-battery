@@ -1,0 +1,7 @@
+model,target_pp_per_year,degradation_scalar
+lfp_250ah,2.0,2.69
+lfp_250ah,2.5,3.65
+lfp_250ah,3.0,4.71
+lfp_sony_murata,2.0,2.64
+lfp_sony_murata,2.5,3.74
+lfp_sony_murata,3.0,4.92

@@ -1,8 +1,13 @@
-"""Command line: ``rcebat demo`` runs the controllers on a synthetic fortnight (no downloads)."""
+"""Command line.
+
+``rcebat demo``        controllers on a synthetic fortnight (no downloads);
+``rcebat fieldcheck``  ageing model against field benchmarks (needs the HTW zip; fetches PVGIS).
+"""
 
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -65,8 +70,28 @@ def main(argv: list[str] | None = None) -> None:
     d = sub.add_parser("demo", help="synthetic fortnight, illustrative numbers")
     d.add_argument("--capacity", type=float, default=10.0)
     d.add_argument("--wear", type=float, default=0.10, help="flat ageing cost inside the LP, PLN per kWh discharged")
+    f = sub.add_parser("fieldcheck", help="C1 on HTW households with PVGIS PV, aged with BLAST-Lite")
+    f.add_argument("--htw-zip", type=Path, required=True, help="csv_1min.zip from the HTW Berlin dataset")
+    f.add_argument("--lat", type=float, default=52.23)
+    f.add_argument("--lon", type=float, default=21.01)
+    f.add_argument("--year", type=int, default=2010, help="weather year; the HTW profiles are from 2010")
+    f.add_argument("--years", type=float, default=10, help="battery life simulated")
+    f.add_argument("--households", type=int, default=0, help="use only the first N households (0 = all)")
+    f.add_argument("--workers", type=int, default=2)
+    f.add_argument("--out", type=Path, default=Path("results/fieldcheck"))
     args = parser.parse_args(argv)
-    if args.cmd == "demo":
+    if args.cmd == "fieldcheck":
+        from . import fieldcheck
+        from .data import htw_households, pvgis_hourly, to_steps
+
+        load = htw_households(args.htw_zip)
+        if args.households:
+            load = load.iloc[:, : args.households]
+        pv = to_steps(pvgis_hourly(args.lat, args.lon, args.year), load.index)
+        res = fieldcheck.run(load, pv, years=args.years, workers=args.workers)
+        fieldcheck.write(res, args.out)
+        print((args.out / "summary.md").read_text())
+    elif args.cmd == "demo":
         table = demo(args.capacity, args.wear)
         with pd.option_context("display.float_format", "{:,.2f}".format, "display.width", 160,
                                "display.max_columns", 20):
