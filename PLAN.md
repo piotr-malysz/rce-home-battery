@@ -305,6 +305,13 @@ System losses and cost metrics (exploratory checks of 2026-12-09, results/checks
     (instantly above 264 V); while disconnected, the house buys from the grid. A battery that charges at the PV
     peak lowers export and so the voltage rise (roughly R P / U on a resistive LV feeder), adding value outside the
     tariff. No open voltage data for Polish feeders were found; at most a scenario, not a headline.
+14. **Battery temperature: a lumped model, not finite elements.** C dT/dt = P_loss - hA (T - T_room), with
+    C ~ 11 kJ/K per kWh and hA ~ 8 W/K for a 10 kWh cabinet (assumed, not measured), on the C1 path of the median
+    household: mean self-heating 1.4 K (3.4 K for lossy cells), which raises 10-year fade by 6 % (14 %) in
+    `lfp_sony_murata` and not at all in `lfp_250ah`. A 5 K error in the room temperature moves it by -16 % / +18 %.
+    So the installation site matters more than heat inside the pack, and a spatial (FEM) thermal model adds nothing
+    to this question. Fit C and hA from the Figgener data (pack housing and room temperature at 1 s) and feed T(t)
+    to the ageing model (`analysis/selfheat_check.py`).
 
 Data
 10. No open data set of quarter-hour loads for many Polish households was found. Lerta (4 Polish households, 6 s,
