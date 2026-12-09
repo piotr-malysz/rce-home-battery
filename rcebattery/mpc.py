@@ -27,15 +27,17 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 
 from . import STEP_HOURS
-from .controllers import FLOW_COLUMNS, Battery, Site, _check_inputs, _lp_window
+from .controllers import FLOW_COLUMNS, Battery, Site, _check_inputs, _lp_window, solve_lp
 from .data import hold_steps, pv_from_weather
 
 TZ = "Europe/Warsaw"
 LEADS = (1, 2, 3)
 AVAILABILITY_H = 6.0
 BIAS_DAYS = 30
+QUANTILES = (0.10, 0.25, 0.50, 0.75, 0.90)
 PV_LOAD, PV_CH, PV_EXP, CURT, DIS_LOAD, DIS_EXP, IMP, GRID_CH, SOC = range(len(FLOW_COLUMNS))
 
 
@@ -78,6 +80,7 @@ class PvForecaster:
     bias: np.ndarray  # leads x days, factor known at the start of each local day
     valid_end_h: np.ndarray  # hour (since epoch) at which each step's forecast hour ends
     day: np.ndarray
+    ratio_q: np.ndarray | None = None  # days x QUANTILES: observed / bias-corrected forecast, previous 30 days
 
     @classmethod
     def build(cls, prev: pd.DataFrame, observed_kwh_per_kwp: pd.Series, index: pd.DatetimeIndex,
@@ -99,7 +102,22 @@ class PvForecaster:
                     bias[i, d] = float(np.clip(o / f, 0.5, 2.0))
         hour_start = index.tz_convert("UTC").floor("h")
         valid_end_h = (hour_start.as_unit("ns").asi8 // 3_600_000_000_000 + 1).astype(float)
-        return cls(index=index, raw=raw, bias=bias, valid_end_h=valid_end_h, day=day)
+        # quantiles of observed / forecast PV (2-day lead, bias-corrected) over daylight steps of the previous 30 days
+        ref = raw[1] * bias[1, day]
+        light = ref > 0.02  # above 80 W per kWp
+        ratio = np.where(light, obs / np.where(light, ref, 1.0), np.nan)
+        ratio_q = np.ones((days, len(QUANTILES)))
+        for d in range(days):
+            sel = (day >= d - BIAS_DAYS) & (day < d) & light
+            if sel.sum() >= 200:
+                ratio_q[d] = np.quantile(ratio[sel], QUANTILES)
+        return cls(index=index, raw=raw, bias=bias, valid_end_h=valid_end_h, day=day, ratio_q=ratio_q)
+
+    def quantile_factor(self, t: int, q: float) -> float:
+        """Factor turning the point forecast into its q-quantile, as known at step ``t`` (1 without history)."""
+        if self.ratio_q is None:
+            return 1.0
+        return float(np.interp(q, QUANTILES, self.ratio_q[self.day[t]]))
 
     def forecast(self, t: int, steps: np.ndarray) -> np.ndarray:
         """Forecast for ``steps`` (positions) as known at the start of step ``t``."""
@@ -122,6 +140,46 @@ def load_profiles(load: np.ndarray, day: np.ndarray, slot: np.ndarray, days_back
                 out[d] = np.nanmean(m[lo:d], axis=0)
     fallback = np.nanmean(m[: days_back + 1], axis=0)  # first days only: warm-up, not scored
     return np.where(np.isnan(out), fallback, out)
+
+
+def load_quantile_profiles(load: np.ndarray, day: np.ndarray, slot: np.ndarray, q: float,
+                           days_back: int = 14) -> np.ndarray:
+    """Days x 96: for each day, the q-quantile of the previous ``days_back`` days per local quarter-hour."""
+    m = _day_matrix(load, day, slot)
+    out = np.full_like(m, np.nan)
+    for d in range(1, m.shape[0]):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            out[d] = np.nanquantile(m[max(0, d - days_back):d], q, axis=0)
+    fallback = np.nanquantile(m[: days_back + 1], q, axis=0)  # first days only: warm-up, not scored
+    return np.where(np.isnan(out), fallback, out)
+
+
+def _scenario_plan(pvs, loads, weights, import_price, export_value, battery, site, e0, wear, terminal_value,
+                   cap_exp, couple_step):
+    """Stochastic LP: one copy of the window per scenario, costs weighted, sharing the SoC at ``couple_step`` (the
+    end of the hour about to be executed). Returns scenarios x steps x FLOW_COLUMNS."""
+    lps = [_lp_window(pv, ld, import_price, export_value, battery, site, e0, wear, terminal_value, cap_exp,
+                      build_only=True) for pv, ld in zip(pvs, loads)]
+    k = len(FLOW_COLUMNS)
+    n_var = lps[0][0].size
+    n_sc = len(lps)
+    c = np.concatenate([w * lp[0] for w, lp in zip(weights, lps)] + [np.zeros(1)])
+    zero = sparse.csr_matrix((lps[0][1].shape[0] * n_sc, 1))
+    a_eq = sparse.hstack([sparse.block_diag([lp[1] for lp in lps]), zero])
+    cols = [i * n_var + couple_step * k + SOC for i in range(n_sc)]
+    coupling = sparse.csr_matrix((np.r_[np.ones(n_sc), -np.ones(n_sc)],
+                                  (np.r_[np.arange(n_sc), np.arange(n_sc)], np.r_[cols, [n_var * n_sc] * n_sc])),
+                                 shape=(n_sc, n_var * n_sc + 1))
+    a_eq = sparse.vstack([a_eq, coupling]).tocsr()
+    b_eq = np.concatenate([lp[2] for lp in lps] + [np.zeros(n_sc)])
+    a_ub = sparse.hstack([sparse.block_diag([lp[3] for lp in lps]),
+                          sparse.csr_matrix((lps[0][3].shape[0] * n_sc, 1))]).tocsr()
+    b_ub = np.concatenate([lp[4] for lp in lps])
+    lb = np.concatenate([lp[5] for lp in lps] + [[battery.e_min]])
+    ub = np.concatenate([lp[6] for lp in lps] + [[battery.e_max]])
+    x = solve_lp(c, a_eq, b_eq, a_ub, b_ub, lb, ub)
+    return x[: n_var * n_sc].reshape(n_sc, -1, k)
 
 
 def c2_rule(df: pd.DataFrame, battery: Battery, site: Site, device, export_value: np.ndarray, threshold: float,
@@ -163,13 +221,19 @@ NOWCAST_FADE_STEPS = 16  # the correction fades out over four hours
 def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price: np.ndarray,
            lambda_by_month: pd.Series, wear_cost_per_kwh: float, pv_forecast: PvForecaster, kwp: float,
            replan_steps: int = 4, correction_factor: float = 1.23, terminal_value: float = 0.0,
-           export_floor: float | None = None, nowcast: bool = False) -> pd.DataFrame:
+           export_floor: float | None = None, nowcast: bool = False, pv_quantile: float | None = None,
+           load_quantile: float | None = None, scenarios: tuple | None = None) -> pd.DataFrame:
     """C3: re-plan every ``replan_steps`` with forecasts, run each plan on the device in modes (module docstring).
 
     Options (all off reproduces the registered C3): ``terminal_value`` credits energy left at the end of the horizon
     (PLN per kWh); ``export_floor`` allows battery export only in steps whose export value reaches it; ``nowcast``
     scales the next hours of the PV forecast by the ratio of measured to forecast PV over the last two hours
-    (clipped to 0.3-2), fading to no correction over four hours."""
+    (clipped to 0.3-2), fading to no correction over four hours.
+
+    Quantile options (C4): ``pv_quantile`` and ``load_quantile`` plan with those quantiles instead of the point
+    forecasts (guard bands); ``scenarios`` = ((weight, pv_q, load_q), ...) plans all scenarios at once sharing the SoC
+    at the end of the hour about to be executed, and executes the heaviest scenario's plan for that hour. PV quantiles
+    come from the forecaster's error ratios, load quantiles from the previous 14 days per quarter-hour."""
     _check_inputs(df)
     pv, load, rce = (df[c].to_numpy(float) for c in ("pv_kwh", "load_kwh", "rce"))
     n = len(df)
@@ -177,6 +241,13 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
     month = df.index.tz_convert(TZ).month.to_numpy()
     lam = lambda_by_month.reindex(range(1, 13)).fillna(1.0).to_numpy()
     profiles = load_profiles(load, day, slot)
+    needed = set()
+    if load_quantile is not None:
+        needed.add(load_quantile)
+    for _, _, lq in scenarios or ():
+        needed.add(lq)
+    load_q = {q: load_quantile_profiles(load, day, slot, q) for q in needed}
+    main = int(np.argmax([w for w, _, _ in scenarios])) if scenarios else 0
     prices_by_day = _day_matrix(rce, day, slot)
     day_end = np.zeros(day.max() + 1, dtype=int)
     day_end[day] = np.arange(n)
@@ -184,6 +255,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
     standby = device.standby_w / 1000.0 * STEP_HOURS
     out = np.zeros((n, len(FLOW_COLUMNS) + 1))
     e = battery.soc_initial * battery.capacity_kwh
+    fallbacks = 0
     for t0 in range(0, n, replan_steps):
         d0 = day[t0]
         last_known_day = d0 + 1 if hour[t0] >= 15 else d0
@@ -205,8 +277,25 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             price[unknown] = np.where(np.isnan(guess), np.nanmean(prices_by_day[d0]), guess)
         export_value = lam[month[steps] - 1] * correction_factor * np.maximum(price, 0.0)
         cap_exp = None if export_floor is None else np.where(export_value >= export_floor, np.inf, 0.0)
-        plan = _lp_window(pv_f, load_f, import_price[steps], export_value, battery, site,
-                          min(max(e, battery.e_min), battery.e_max), wear_cost_per_kwh, terminal_value, cap_exp)
+        e_now = min(max(e, battery.e_min), battery.e_max)
+        plan = None
+        if scenarios:
+            pvs = [pv_f * pv_forecast.quantile_factor(t0, pq) for _, pq, _ in scenarios]
+            loads = [load_q[lq][d0, slot[steps]] for _, _, lq in scenarios]
+            try:
+                plans = _scenario_plan(pvs, loads, [w for w, _, _ in scenarios], import_price[steps], export_value,
+                                       battery, site, e_now, wear_cost_per_kwh, terminal_value, cap_exp,
+                                       min(replan_steps, len(steps)) - 1)
+                plan, pv_f, load_f = plans[main], pvs[main], loads[main]
+            except RuntimeError:  # solver failure: plan this hour on the point forecasts, and count it
+                fallbacks += 1
+        if plan is None:
+            if pv_quantile is not None:
+                pv_f = pv_f * pv_forecast.quantile_factor(t0, pv_quantile)
+            if load_quantile is not None:
+                load_f = load_q[load_quantile][d0, slot[steps]]
+            plan = _lp_window(pv_f, load_f, import_price[steps], export_value, battery, site, e_now,
+                              wear_cost_per_kwh, terminal_value, cap_exp)
         planned_deficit = load_f - np.minimum(pv_f, load_f)
         for j in range(min(replan_steps, end - t0)):
             t = t0 + j
@@ -230,4 +319,6 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             idle = ch <= 1e-12 and total <= 1e-12
             out[t] = [pv_load, ch, pv_exp, s - ch - pv_exp, dis_load, dis_exp, d - dis_load, 0.0, e,
                       standby if idle else 0.0]
-    return pd.DataFrame(out, index=df.index, columns=[*FLOW_COLUMNS, "standby"])
+    flows = pd.DataFrame(out, index=df.index, columns=[*FLOW_COLUMNS, "standby"])
+    flows.attrs["scenario_fallbacks"] = fallbacks
+    return flows

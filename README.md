@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 next.** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2).** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -15,7 +15,7 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 | `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule; PV and battery serve the house first | yes |
 | `plant.py` | the installation the controllers run on: part-load discharge losses (Schmidt-Sauer form) and standby, three device archetypes from the HTW Stromspeicher-Inspektion 2026; executes any controller's setpoints | yes |
 | `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh for the optimiser; a quick rainflow-and-Miner model for tests | yes |
-| `mpc.py` | causal controllers: C2 price rule; C3 hourly MPC on archived Open-Meteo forecasts (lead chosen by availability, 30-day bias correction), seven-day load profile, persistence prices before 15:00; options for C3b (export floor, terminal value, nowcast) | yes |
+| `mpc.py` | causal controllers: C2 price rule; C3 hourly MPC on archived Open-Meteo forecasts (lead chosen by availability, 30-day bias correction), seven-day load profile, persistence prices before 15:00; options for C3b (export floor, terminal value, nowcast) and C4 (PV and load quantiles from past forecast errors, guard bands, scenario LP sharing the state of charge) | yes |
 | `evaluate.py` | backtest stage 1: C0, C1 and C* on quarter-hour RCE 2025-10 to 2026-11, steady-state net-billing bill, deposit valued by month, ageing under nine model-scenario combinations, NPV with and without PME2 | parts (inputs, deposit, subsidy); full run from the CLI |
 | `fieldcheck.py` | C1 on 74 HTW households with PVGIS PV, aged over 10 years, compared with field data | yes (synthetic); full run needs the HTW zip |
 | `economics.py` | NPV with replacement at a state-of-health threshold | yes |
@@ -56,8 +56,16 @@ foresight adds) and +213 at PV 1.5, better for every household and under every a
 slower calendar ageing, because the controller charges later. The battery still does not pay for itself under the
 headline ageing model. See results/c3b_test/summary.md.
 
-Next: forecast-driven controllers C2-C4, 2026 distribution tariffs, replacement cost scenarios, the walk-forward
-backtest.
+## C4 and hypotheses H1, H2, in short
+
+C4 plans like C3b but on quantile forecasts. On the development period, guard bands (PV at its 25 % quantile, load at
+its 75 %) did best among the quantile variants, though not better than the point forecast; scenarios did worst. Run
+once on the test period, C4 beats self-consumption after ageing (H1 supported: +316 PLN a year at PV 1.0, interval
+63 to 599; +162 at PV 1.5) and beats the registered C3. Against the same controller on point forecasts it loses
+27 [37] PLN a year for every household: the bands keep the battery fuller and it ages faster. Quantile forecasts do
+not pay here (H2, as a clean comparison, not supported). See results/c4_test/summary.md.
+
+Next: 2026 distribution tariffs, replacement cost scenarios, capacity sweep (H3), the walk-forward backtest.
 
 ## Usage
 
@@ -69,6 +77,8 @@ rcebat backtest --htw-zip path/to/csv_1min.zip     # stage 1, about an hour on t
 rcebat backtest2 --htw-zip path/to/csv_1min.zip    # stage 2 (needs stage 1 results), about an hour; pip install .[fast]
 PYTHONPATH=. python analysis/c3_dev.py              # C3 revision on the development period (2024-10 to 2025-09)
 rcebat c3b --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.21}'   # C3b, scored once on the test sample
+PYTHONPATH=. python analysis/c4_dev.py 2           # C4 variants on the development period
+rcebat c4 --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.2079, "pv_quantile": 0.25, "load_quantile": 0.75}'   # C4, H1 and H2, about 50 minutes
 pytest
 ruff check .
 ```

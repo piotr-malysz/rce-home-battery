@@ -129,11 +129,13 @@ def _lp_window(
     wear_cost_per_kwh: float,
     terminal_value: float = 0.0,
     dis_exp_max: np.ndarray | None = None,
-) -> np.ndarray:
+    build_only: bool = False,
+):
     """Solve one window. Variables per step, in FLOW_COLUMNS order (built with array operations).
 
     ``terminal_value`` credits each kWh left in the battery at the end of the window (PLN/kWh); ``dis_exp_max``
-    caps battery export per step (kWh), e.g. zero where exporting is not allowed."""
+    caps battery export per step (kWh), e.g. zero where exporting is not allowed. ``build_only`` returns the LP
+    (c, a_eq, b_eq, a_ub, b_ub, lower, upper) instead of solving it, for stacking scenarios."""
     n = len(pv)
     k = len(FLOW_COLUMNS)
     PV_LOAD, PV_CH, PV_EXP, CURT, DIS_LOAD, DIS_EXP, IMP, GRID_CH, SOC = range(k)
@@ -191,13 +193,23 @@ def _lp_window(
     lb[:, PV_LOAD] = hi[:, PV_LOAD] = np.minimum(pv, load)
     if dis_exp_max is not None:
         hi[:, DIS_EXP] = np.minimum(hi[:, DIS_EXP], dis_exp_max)
+    lp = (c.ravel(), a_eq, b_eq, a_ub, b_ub, lb.ravel(), hi.ravel())
+    if build_only:
+        return lp
+    return solve_lp(*lp).reshape(n, k)
+
+
+def solve_lp(c, a_eq, b_eq, a_ub, b_ub, lb, ub) -> np.ndarray:
+    """Minimise c x subject to a_eq x = b_eq, a_ub x <= b_ub, lb <= x <= ub (HiGHS, directly when available)."""
     if _highspy is not None:
-        return _solve_highspy(c.ravel(), a_eq, b_eq, a_ub, b_ub, lb.ravel(), hi.ravel()).reshape(n, k)
-    res = linprog(c.ravel(), A_ub=a_ub, b_ub=b_ub, A_eq=a_eq, b_eq=b_eq,
-                  bounds=np.column_stack([lb.ravel(), hi.ravel()]), method="highs")
+        try:
+            return _solve_highspy(c, a_eq, b_eq, a_ub, b_ub, lb, ub)
+        except RuntimeError:  # HiGHS occasionally ends with status "Unknown"; retry through scipy's presolve path
+            pass
+    res = linprog(c, A_ub=a_ub, b_ub=b_ub, A_eq=a_eq, b_eq=b_eq, bounds=np.column_stack([lb, ub]), method="highs")
     if res.status != 0:
         raise RuntimeError(f"LP failed: {res.message}")
-    return res.x.reshape(n, k)
+    return res.x
 
 
 def _solve_highspy(c, a_eq, b_eq, a_ub, b_ub, lb, ub) -> np.ndarray:

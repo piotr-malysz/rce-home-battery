@@ -65,3 +65,23 @@ def test_steady_state_without_exports_is_the_plain_yearly_bill():
     ss = steady_state(g, pd.Series(0.5, index=g.index), tariff, rules)
     assert ss["forfeited_pln"] > 0 and ss["refund_pln"] > 0
     assert ss["lambda_by_month"].loc[6] == pytest.approx(0.30 / 1.23)
+
+
+def test_weekly_block_bootstrap_recentres_on_the_exact_difference():
+    from rcebattery.evaluate import weekly_block_bootstrap
+
+    rng = np.random.default_rng(0)
+    rows, net = [], {}
+    for i in range(9):
+        h = f"h{i}"
+        base = rng.normal(0, 5, 53)
+        rows += [{"household": h, "pv_sizing": 1.0, "controller": "A", "weeks": list(base + 2.0)},
+                 {"household": h, "pv_sizing": 1.0, "controller": "B", "weeks": list(base)}]
+        net[h] = {"A": 100.0 + i, "B": 0.0}
+    weekly = pd.DataFrame(rows)
+    med, lo, hi = weekly_block_bootstrap(weekly, pd.DataFrame(net).T, "A", "B", 1.0)
+    assert med == pytest.approx(104.0)
+    assert lo == pytest.approx(hi, abs=1e-9) and lo == pytest.approx(104.0)  # constant weekly gap: no spread
+    rows[0]["weeks"] = list(np.asarray(rows[0]["weeks"]) + rng.normal(0, 50, 53))
+    med, lo, hi = weekly_block_bootstrap(pd.DataFrame(rows), pd.DataFrame(net).T, "A", "B", 1.0)
+    assert lo <= med <= hi

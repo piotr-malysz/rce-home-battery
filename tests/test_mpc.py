@@ -100,3 +100,42 @@ def test_c3_export_floor_blocks_battery_export():
                _perfect_pv(df, 1.0), 1.0, export_floor=np.inf, nowcast=True, terminal_value=0.4)
     assert np.allclose(f["dis_exp"], 0.0)
     assert np.allclose(f["pv_load"] + f["dis_load"] + f["imp"], df["load_kwh"])
+
+
+def test_load_quantiles_and_scenario_lp_share_the_hour_end_soc():
+    from rcebattery.controllers import _lp_window
+    from rcebattery.mpc import _scenario_plan, load_quantile_profiles
+
+    day = np.repeat(np.arange(20), 96)
+    slot = np.tile(np.arange(96), 20)
+    load = (day % 4).astype(float)  # cycles 0, 1, 2, 3
+    q90 = load_quantile_profiles(load, day, slot, 0.9)
+    assert q90[16, 0] == pytest.approx(np.quantile(np.arange(2, 16) % 4, 0.9))
+
+    df, battery, site = _setup(days=2)
+    n = len(df)
+    pv, ld = df["pv_kwh"].to_numpy(), df["load_kwh"].to_numpy()
+    args = (np.full(n, 1.02), np.maximum(df["rce"].to_numpy(), 0) * 1.23, battery, site, 2.0, 0.19, 0.0, None)
+    plans = _scenario_plan([pv * 0.5, pv, pv * 1.5], [ld * 1.3, ld, ld * 0.7], [0.25, 0.5, 0.25], *args, 3)
+    assert plans.shape == (3, n, 9)
+    assert np.allclose(plans[:, 3, 8], plans[0, 3, 8])  # same SoC at the end of the first hour
+    def cost(x):  # objective of one window: imports, exports, wear
+        return float((x[:, 6] * 1.02).sum() - (x[:, 2] * args[1]).sum() - (x[:, 5] * (args[1] - 0.19)).sum()
+                     + 0.19 * x[:, 4].sum())
+
+    single = _lp_window(pv, ld, *args)
+    assert cost(_scenario_plan([pv], [ld], [1.0], *args, 3)[0]) == pytest.approx(cost(single), abs=1e-6)
+
+
+def test_c4_guard_bands_and_scenarios_run_and_balance():
+    df, battery, site = _setup(days=7)
+    fc = _perfect_pv(df, 1.0)
+    fc.ratio_q = np.tile([0.5, 0.8, 1.0, 1.1, 1.3], (fc.bias.shape[1], 1))
+    common = (df, battery, site, DEVICES["median"], np.full(len(df), 1.02), pd.Series(1.0, index=range(1, 13)),
+              0.19, fc, 1.0)
+    for opts in ({"pv_quantile": 0.25, "load_quantile": 0.75},
+                 {"scenarios": ((0.25, 0.1, 0.9), (0.5, 0.5, 0.5), (0.25, 0.9, 0.1))}):
+        f = c3_mpc(*common, export_floor=1.21, **opts)
+        assert np.allclose(f["pv_load"] + f["pv_ch"] + f["pv_exp"] + f["curt"], df["pv_kwh"])
+        assert np.allclose(f["pv_load"] + f["dis_load"] + f["imp"], df["load_kwh"])
+        assert f["soc"].min() >= battery.e_min - 1e-9

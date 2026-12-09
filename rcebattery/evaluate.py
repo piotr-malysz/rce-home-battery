@@ -712,3 +712,171 @@ registered in PLAN.md, then run once on the stage 2 test sample ({len(sample)} h
 {REPORT[1]}), median device, headline ageing. C1 and C* from stage 1, C2 and C3 from stage 2.
 
 """ + "".join(out)
+
+
+# --- C4: quantile forecasts, scored once; H1 and H2 with a weekly block bootstrap -------------------------------------
+
+def _weekly_value(d: pd.DataFrame, flows: pd.DataFrame, lam_by_month: pd.Series, import_price: np.ndarray,
+                  win: np.ndarray) -> np.ndarray:
+    """Linearised bill value per week of the report window: exports at the month's marginal deposit value, imports at
+    the import price (PLN, higher is better). Weeks are 7-day blocks from the window's first day."""
+    g = grid_flows(flows)
+    month = d.index.tz_convert(TZ).month.to_numpy()
+    lam = lam_by_month.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1]
+    v = (g["export_kwh"].to_numpy() * lam * 1.23 * np.maximum(d["rce"].to_numpy(), 0.0)
+         - g["import_kwh"].to_numpy() * import_price)[win]
+    week = np.arange(v.size) // (7 * 96)
+    return np.bincount(week, weights=v)
+
+
+def run_household_c4(name: str, df: pd.DataFrame, pv_forecast, options: dict, cfg: Config = Config()):
+    """C0, C1, C3b and C4 on one household of the test sample (median device): runs, ageing and weekly values."""
+    from .mpc import c3_mpc
+
+    annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
+    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
+                      soc_initial=cfg.soc_min)
+    tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
+    rules = NetBillingRules()
+    imp_p = tariff.marginal_price(df.index).to_numpy(float)
+    wear = cfg.wear_cost(HEADLINE)
+    floor = cfg.energy_price + cfg.distribution + wear
+    win = _window(df.index)
+    first = int(np.argmax(win))
+    dev = DEVICES[EVAL_DEVICE]
+    runs, ageing, weekly = [], [], []
+    for sizing in cfg.pv_sizings:
+        kwp = round(sizing * annual_mwh, 1)
+        d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
+        site = Site(export_cap_kw=kwp)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+
+        def add(label, flows, base=base, d=d):
+            sc = _score(d, flows, tariff, rules)
+            lam_m = sc.pop("_lambda_by_month")
+            runs.append({**base, "controller": label, "device": EVAL_DEVICE if label != "C0" else "-", **sc})
+            weekly.append({**base, "controller": label,
+                           "weeks": _weekly_value(d, flows, lam_m, imp_p, win).round(4).tolist()})
+            if label != "C0":
+                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh
+                combos = ALL_COMBOS if label in ("C3b", "C4") else NAUMANN_COMBOS
+                ageing.extend({**base, "controller": label, "device": EVAL_DEVICE, **r}
+                              for r in _ageing(flows, win, battery.capacity_kwh, soc0, combos))
+            return lam_m.fillna(1.0)
+
+        add("C0", no_battery(d, site))
+        lam_c1 = add("C1", greedy(d, battery, site, dev))
+        add("C3b", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, export_floor=floor))
+        add("C4", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **options))
+    c0 = {r["pv_sizing"]: r["cost_pln"] for r in runs if r["controller"] == "C0"}
+    for r in runs:
+        r["saving_pln"] = c0[r["pv_sizing"]] - r["cost_pln"]
+    return runs, ageing, weekly
+
+
+def _job_c4(args):
+    return run_household_c4(*args)
+
+
+def run_c4(inputs: dict[str, pd.DataFrame], pv_forecast, options: dict, sample: list[str], cfg: Config = Config(),
+           workers: int = 2) -> dict:
+    jobs = [(name, inputs[name], pv_forecast, options, cfg) for name in sample]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_job_c4, jobs))
+    runs = pd.DataFrame([r for rs, _, _ in results for r in rs])
+    ageing = pd.DataFrame([a for _, ag, _ in results for a in ag])
+    weekly = pd.DataFrame([w for _, _, wk in results for w in wk])
+    valued, _ = economics(runs, ageing, cfg)
+    return {"runs": runs, "ageing": valued, "weekly": weekly, "config": cfg, "options": options, "sample": sample}
+
+
+def weekly_block_bootstrap(weekly: pd.DataFrame, net: pd.DataFrame, a: str, b: str, sizing: float,
+                           n: int = 2000, seed: int = 7) -> tuple[float, float, float]:
+    """Median over households of the net-value difference a - b, with a 95 % interval from resampling weeks.
+
+    All households share each replicate's week draw; each household's resampled weekly difference is re-centred on
+    its exact steady-state net difference (``net``: household x controller, net of ageing), so the interval reflects
+    week-to-week variation and the cross-household spread together."""
+    w = weekly[weekly["pv_sizing"] == sizing].set_index(["household", "controller"])["weeks"]
+    hh = sorted(set(net.index) & {h for h, _ in w.index})
+    da = np.array([np.asarray(w[(h, a)]) - np.asarray(w[(h, b)]) for h in hh])
+    exact = (net.loc[hh, a] - net.loc[hh, b]).to_numpy()
+    rng = np.random.default_rng(seed)
+    nw = da.shape[1]
+    idx = rng.integers(0, nw, size=(n, nw))
+    boot = exact[None, :] + da[:, idx].sum(axis=2).T - da.sum(axis=1)[None, :]
+    meds = np.median(boot, axis=1)
+    return float(np.median(exact)), float(np.quantile(meds, 0.025)), float(np.quantile(meds, 0.975))
+
+
+def summary_c4(res: dict, stage1: dict, stage2: dict, dev_table: str = "") -> str:
+    """C4 on the test sample: H1 (C4 - C1) and H2 (C4 - C3, C4 - C3b), net of headline ageing."""
+    sample, cfg = res["sample"], res["config"]
+
+    def head(a):
+        a = a[a["household"].isin(sample) & (a["device"] == EVAL_DEVICE)]
+        return a[(a["model"] == HEADLINE[0]) & (a["scenario"] == HEADLINE[1])]
+
+    h_new = head(res["ageing"])
+    h_old = pd.concat([head(stage2["ageing"][stage2["ageing"]["controller"] == "C3"]),
+                       head(stage1["ageing"][stage1["ageing"]["controller"] == "Cstar_head"])])
+    out = []
+    for z in cfg.pv_sizings:
+        piv = pd.concat([h_new, h_old])
+        piv = piv[piv["pv_sizing"] == z].pivot_table(index="household", columns="controller", values="net_value_pln")
+        rows = []
+        for a, b, method in (("C4", "C1", "weekly"), ("C4", "C3b", "weekly"), ("C4", "C3", "households"),
+                             ("C3b", "C1", "weekly")):
+            if method == "weekly":
+                med, lo, hi = weekly_block_bootstrap(res["weekly"], piv, a, b, z)
+            else:
+                g = (piv[a] - piv[b]).to_numpy()
+                med, (lo, hi) = float(np.median(g)), _boot_median(g)
+            g = piv[a] - piv[b]
+            rows.append({"difference": f"{a} - {b}", "median, PLN/yr": f"{med:,.0f}",
+                         "95 % interval": f"{lo:,.0f} to {hi:,.0f}", "interval from": method,
+                         "households better off": f"{(g > 0).mean():.0%}"})
+        share = ((piv["C4"] - piv["C1"]) / (piv["Cstar_head"] - piv["C1"])).median()
+        share3b = ((piv["C3b"] - piv["C1"]) / (piv["Cstar_head"] - piv["C1"])).median()
+        r = res["runs"][(res["runs"]["pv_sizing"] == z) & (res["runs"]["controller"].isin(["C1", "C3b", "C4"]))]
+        beh = r.groupby("controller")[["saving_pln", "battery_export_kwh", "import_kwh", "forfeited_pln"]].median()
+        ah = h_new[(h_new["pv_sizing"] == z)].groupby("controller")[["efc_per_year", "mean_soc",
+                                                                      "fade_pp_per_year", "ageing_cost_pln"]].median()
+        beh = beh.join(ah).round(2).reset_index()
+        a_all = res["ageing"][(res["ageing"]["pv_sizing"] == z) & res["ageing"]["controller"].isin(["C3b", "C4"])]
+        mat = a_all.pivot_table(index=["model", "scenario"], columns="controller", values="net_value_pln",
+                                aggfunc="median").round(0).reset_index()
+        out.append(f"""## PV {z:g} kWp per MWh of annual load
+
+{_md(pd.DataFrame(rows))}
+Share of C*'s gain over C1: C4 {share:.0%}, C3b {share3b:.0%}.
+
+Behaviour (median over households; headline ageing):
+
+{_md(beh, "{:,.2f}")}
+Net value by ageing model and scenario (median, PLN/yr):
+
+{_md(mat)}
+""")
+    opts = ", ".join(f"{k}={v}" for k, v in res["options"].items())
+    return f"""# C4 on the test period (scored once): H1 and H2
+
+C4 = C3b planned on quantile forecasts ({opts}); chosen on the development run (results/c4_dev) by the rule
+registered in PLAN.md, run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to {REPORT[1]}),
+median device, headline ageing ({HEADLINE[0]}, {HEADLINE[1]}). C1 and C3b rerun alongside for the weekly series; C3
+from stage 2 and C* from stage 1.
+
+- **H1** (C4 earns more net value than C1): weekly block bootstrap, 53 one-week blocks drawn jointly for all
+  households, 2 000 replicates, interval of the median over households.
+- **H2** (C4 beats C3): against the registered C3 (interval from resampling households, since its weekly series were
+  not kept) and against C3b, the same controller on point forecasts (weekly bootstrap).
+
+""" + "".join(out) + dev_table
+
+
+def write_c4(res: dict, stage1: dict, stage2: dict, out_dir: Path, dev_table: str = "") -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    res["runs"].round(4).to_csv(out_dir / "runs.csv", index=False)
+    res["ageing"].round(5).to_csv(out_dir / "ageing.csv", index=False)
+    res["weekly"].to_json(out_dir / "weekly.json", orient="records")
+    (out_dir / "summary.md").write_text(summary_c4(res, stage1, stage2, dev_table))

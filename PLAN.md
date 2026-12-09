@@ -347,6 +347,63 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## C4: development protocol (fixed 2026-12-09, 20:29, before any C4 run)
+
+C4 = C3b (export floor 1.21 PLN/kWh, deposit values from C1's ledger) planned on quantile forecasts, as registered
+("scenarios or guard bands"). Development data, households, device, ageing and scoring as for C3b.
+- **Quantiles, causal:** PV = point forecast x the q-quantile of observed / forecast PV (2-day lead, bias-corrected)
+  over daylight quarter-hours of the previous 30 days; load = q-quantile of the previous 14 days per local
+  quarter-hour.
+- **Variants:** Q0 = C3b (point, reference only); QG25 = plan with PV q25 and load q75 (guard bands); QG10 = PV q10
+  and load q90; QS3 = three scenarios (weights 0.25 / 0.5 / 0.25: PV q10 with load q90, both medians, PV q90 with
+  load q10) in one LP sharing the SoC at the end of the executed hour, the median scenario's plan executed.
+- **Selection:** among the quantile variants only (C4 must use quantiles to test H2), the highest median net-value
+  gain over C1 on the development households; within 10 PLN/yr of the best, guard bands before scenarios and the
+  milder band first. The development result of Q0 is reported beside it, whatever it shows.
+- **Test, once:** the chosen C4 on the stage 2 test sample, both PV sizings, with C1 and C3b rerun alongside for the
+  weekly series. **H1:** C4 - C1 net of ageing; 95 % interval of the median over households from a weekly block
+  bootstrap (53 blocks of one week resampled jointly for all households, each household's weekly linearised bill
+  difference re-centred on its exact steady-state difference, ageing difference held fixed). **H2:** C4 - C3 (the
+  registered C3 of stage 2, household-level interval) and C4 - C3b (same weekly bootstrap; the clean quantile-versus-
+  point comparison). Deviation: H1 is tested on the 25-household sample, not all 74, for compute.
+
+## C4: development result and choice (2026-12-09, 21:12, before the test run)
+
+results/c4_dev/ (`analysis/c4_dev.py`). Median over the 10 development households, net of headline ageing, gain over
+C1 in PLN/yr (share of C*'s gain): C* +415; Q0 (C3b, point) +308 (85 %); QG25 +292 (78 %); QG10 +194 (47 %);
+QS3 +117 (27 %; it cycles least, 94 EFC a year, and buys most from the grid). A first attempt stopped when the direct
+HiGHS call on a scenario LP ended with status "Unknown"; with a retry through scipy every LP solved (no hour fell
+back to the point plan) and the run was repeated from the start.
+- **Choice by the registered rule: C4 = QG25**, C3b planned with PV at its 25 % quantile and load at its 75 %
+  quantile. No other quantile variant came within 10 PLN/yr.
+- On the development data no quantile variant beat the point forecast (Q0); H2 is still tested once on the test
+  period as registered.
+
+## C4 on the test period: H1 and H2 (2026-12-09, 22:03, scored once)
+
+results/c4_test/ (`rcebat c4`). C4 = QG25 on the 25-household test sample, December 2025 to November 2026, median
+device, headline ageing; differences net of ageing in PLN/yr, median over households, 95 % interval.
+
+| difference | PV 1.0 | PV 1.5 | interval from |
+|---|---|---|---|
+| C4 - C1 (**H1**) | +316 (63 to 599) | +162 (13 to 339) | weekly block bootstrap |
+| C4 - C3 (**H2**, registered C3) | +182 (149 to 242) | +100 (66 to 126) | households |
+| C4 - C3b (**H2**, quantile vs point) | -27 (-43 to -13) | -37 (-62 to -18) | weekly block bootstrap |
+| C3b - C1 | +347 (91 to 629) | +213 (53 to 368) | weekly block bootstrap |
+
+- **H1 supported** at both sizings: C4 beats self-consumption after ageing for all 25 households. C4 recovers 81 %
+  [62 %] of what perfect foresight adds over C1.
+- **H2 against the registered C3: supported** (+182 [+100], every household). That gain comes from the export floor
+  of the C3 revision, not from quantiles. **H2 as the clean quantile-versus-point comparison: not supported, the
+  opposite holds.** C4 loses 27 [37] PLN/yr to C3b, and every household is worse off (range -105 to -10 at PV 1.0).
+  The guard bands keep the battery fuller (mean SoC 0.38 vs 0.35), which costs 19 [22] PLN/yr in calendar ageing,
+  and sell slightly less, which costs 7 [15] on the bill. The ranking holds under all seven ageing combinations.
+  This matches the development run, where the point forecast also won.
+- C4 does not change the sign of the battery's value: net value -212 [-465] PLN/yr under the headline model,
+  positive only under the two lab-scaled BLAST-Lite models.
+- C3b was rerun with the exact floor (1.2079 rather than 1.21), so C3b - C1 here is +347, against +345 in
+  results/c3b_test; the difference is rounding.
+
 ## C3b on the test period: result (2026-12-09, scored once)
 
 results/c3b_test/summary.md (`rcebat c3b --options '{"export_floor": 1.21}'`). Test sample of 25 households,
