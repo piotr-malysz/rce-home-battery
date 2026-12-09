@@ -37,3 +37,15 @@ def test_npv_replaces_battery_below_threshold():
     out = npv(yearly_saving_pln=2000, yearly_fade=0.06, inv=inv)
     assert out["replacements"] == 2
     assert out["npv_pln"] < 0
+
+
+def test_parse_rce_places_the_repeated_autumn_hour_by_order():
+    labels = ([f"2025-10-26 {h:02d}:{m:02d}:00" for h in range(0, 3) for m in (15, 30, 45, 0)][:12]
+              + ["2025-10-26 02a:15:00", "2025-10-26 02a:30:00", "2025-10-26 02a:45:00", "2025-10-26 03a:00:00"])
+    raw = pd.DataFrame({"dtime": labels, "rce_pln": range(16), "business_date": "2025-10-26"})
+    s = parse_rce(raw)
+    assert s.index.is_unique and len(s) == 16
+    assert (s.index[12] - s.index[11]) == pd.Timedelta(minutes=15)  # no jump back at the repeated hour
+    assert s.index[8].utcoffset() == pd.Timedelta(hours=2) and s.index[12].utcoffset() == pd.Timedelta(hours=1)
+    with pytest.raises(ValueError):
+        parse_rce(pd.DataFrame({"rce_pln": range(97), "business_date": "2026-03-29"}))  # a 23-hour day

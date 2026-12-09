@@ -33,6 +33,7 @@ from . import STEP_HOURS
 PSE_API = "https://api.raporty.pse.pl/api"
 OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 PVGIS_API = "https://re.jrc.ec.europa.eu/api/v5_3/seriescalc"
+OPEN_METEO_RADIATION = ("global_tilted_irradiance", "temperature_2m")
 TZ = "Europe/Warsaw"
 HTW_TZ = "Etc/GMT-1"  # HTW stamps are winter time all year, GMT+1 (the POSIX name inverts the sign)
 CACHE = Path("data")
@@ -68,13 +69,24 @@ def _pse_day(report: str, select: str, date_field: str, day: dt.date, cache: Pat
 
 
 def parse_rce(raw: pd.DataFrame) -> pd.Series:
-    """RCE in PLN/kWh indexed by the START of each 15-minute period, Europe/Warsaw."""
+    """RCE in PLN/kWh indexed by the START of each 15-minute period, Europe/Warsaw.
+
+    Rows are placed by their order within each ``business_date``: the k-th quarter-hour of a day starts k x 15
+    minutes after local midnight in absolute time. That avoids PSE's local labels, which repeat on the autumn change
+    ("02a:15") and skip on the spring change. A day may not hold more rows than it has quarter-hours (92, 96 or 100).
+    """
     if raw.empty:
         return pd.Series(dtype=float, name="rce")
-    end = pd.to_datetime(raw["dtime"])
-    start = (end - pd.Timedelta(minutes=15)).dt.tz_localize(TZ, ambiguous="infer", nonexistent="shift_forward")
-    s = pd.Series(raw["rce_pln"].astype(float).to_numpy() / 1000.0, index=pd.DatetimeIndex(start), name="rce")
-    return s.sort_index()
+    parts = []
+    for day, g in raw.groupby("business_date", sort=True):
+        midnight = pd.Timestamp(day).tz_localize(TZ)
+        quarters = int(((pd.Timestamp(day) + pd.Timedelta(days=1)).tz_localize(TZ) - midnight)
+                       / pd.Timedelta(minutes=15))
+        if len(g) > quarters:
+            raise ValueError(f"{day}: {len(g)} RCE rows for {quarters} quarter-hours")
+        idx = (midnight.tz_convert("UTC") + pd.to_timedelta(np.arange(len(g)) * 15, unit="min")).tz_convert(TZ)
+        parts.append(pd.Series(g["rce_pln"].astype(float).to_numpy() / 1000.0, index=idx))
+    return pd.concat(parts).sort_index().rename("rce")
 
 
 def rce(start: str, end: str, cache: Path = CACHE) -> pd.Series:
@@ -169,3 +181,81 @@ def htw_households(zip_path: Path, cache: Path = CACHE) -> pd.DataFrame:
     out.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(out, float_format="%.6f")
     return frame
+
+
+# --- PV from observed weather (backtest period) -------------------------------------------------------------------------
+
+def open_meteo_tilted(lat: float, lon: float, start: str, end: str, tilt: float = 35, azimuth: float = 0,
+                      cache: Path = CACHE) -> pd.DataFrame:
+    """Hourly plane-of-array irradiance (W/m^2) and air temperature (C) from the Open-Meteo archive, cached.
+
+    Open-Meteo (CC BY 4.0) reports radiation as the mean over the hour BEFORE each time stamp; the returned index
+    holds the START of that hour, in UTC. ``azimuth`` 0 = south.
+    """
+    path = cache / "open-meteo" / f"{lat:.2f}_{lon:.2f}_{start}_{end}_t{tilt:g}_az{azimuth:g}.json"
+    if not path.exists():
+        params = {"latitude": lat, "longitude": lon, "start_date": start, "end_date": end, "timezone": "UTC",
+                  "hourly": ",".join(OPEN_METEO_RADIATION), "tilt": tilt, "azimuth": azimuth}
+        resp = requests.get(OPEN_METEO_ARCHIVE, params=params, timeout=120)
+        resp.raise_for_status()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(resp.text)
+    h = json.loads(path.read_text())["hourly"]
+    end_of_hour = pd.DatetimeIndex(pd.to_datetime(h["time"])).tz_localize("UTC")
+    return pd.DataFrame({"poa_w_m2": h["global_tilted_irradiance"], "t_air_c": h["temperature_2m"]},
+                        index=end_of_hour - pd.Timedelta(hours=1)).astype(float)
+
+
+def pv_from_weather(weather: pd.DataFrame, scale: float = 1.0, gamma_per_k: float = -0.0035,
+                    noct_c: float = 45.0, losses: float = 0.14) -> pd.Series:
+    """Mean PV output in kW per kWp per hour from plane-of-array irradiance and air temperature.
+
+    P = scale x G/1000 x (1 + gamma (T_cell - 25)) x (1 - losses), T_cell = T_air + G (NOCT - 20) / 800 (crystalline
+    silicon, NOCT model). ``scale`` absorbs what this model leaves out (angle of incidence, spectrum, low light); it is
+    fitted so that the model reproduces PVGIS on a common year (``analysis/pv_check.py``).
+    """
+    g = weather["poa_w_m2"].clip(lower=0.0).fillna(0.0)
+    t_cell = weather["t_air_c"].ffill() + g * (noct_c - 20.0) / 800.0
+    p = scale * g / 1000.0 * (1.0 + gamma_per_k * (t_cell - 25.0)) * (1.0 - losses)
+    return p.clip(lower=0.0).rename("pv_kw_per_kwp")
+
+
+def hold_steps(hourly_mean_kw: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
+    """Energy per step (kWh) from hourly mean power indexed by hour start: each step takes its hour's mean."""
+    hour = index.tz_convert("UTC").floor("h")
+    values = hourly_mean_kw.reindex(hour).to_numpy(float)
+    return pd.Series(np.nan_to_num(values) * STEP_HOURS, index=index, name="kwh")
+
+
+# --- Load profiles moved onto another calendar ----------------------------------------------------------------------
+
+def map_profiles(load: pd.DataFrame, index: pd.DatetimeIndex, source_tz: str = "Europe/Berlin") -> pd.DataFrame:
+    """Place recorded daily load profiles onto the days of ``index`` (tz-aware steps of 15 minutes).
+
+    Each target day takes the recorded day with the same weekday that is closest in day of year (circularly), and
+    each step takes the value recorded at the same LOCAL clock time, so daily routines stay at their clock hours
+    across daylight saving. The source is read in ``source_tz`` local time (HTW Berlin: Europe/Berlin). On the
+    autumn change the repeated hour reuses the first; public holidays are not matched.
+    """
+    local = load.index.tz_convert(source_tz)
+    src = load.copy()
+    src["date"] = local.date
+    src["minute"] = local.hour * 60 + local.minute
+    src = src.drop_duplicates(["date", "minute"])
+    by_day = {d: g.set_index("minute").drop(columns="date") for d, g in src.groupby("date")}
+    days = pd.DatetimeIndex(sorted(by_day))
+    src_doy, src_wd = days.dayofyear.to_numpy(), days.weekday.to_numpy()
+
+    tgt_local = index.tz_convert(index.tz)
+    tgt_date = pd.DatetimeIndex(tgt_local.date)
+    tgt_minute = tgt_local.hour * 60 + tgt_local.minute
+    out = np.zeros((len(index), load.shape[1]))
+    for d in tgt_date.unique():
+        same = np.flatnonzero(src_wd == d.weekday())
+        gap = np.abs(src_doy[same] - d.dayofyear)
+        gap = np.minimum(gap, 366 - gap)
+        pick = days[same[np.argmin(gap)]].date()
+        prof = by_day[pick].reindex(range(0, 1440, 15)).ffill().bfill()
+        rows = np.flatnonzero(tgt_date == d)
+        out[rows] = prof.loc[tgt_minute[rows]].to_numpy()
+    return pd.DataFrame(out, index=index, columns=load.columns)

@@ -2,6 +2,7 @@
 
 ``rcebat demo``        controllers on a synthetic fortnight (no downloads);
 ``rcebat fieldcheck``  ageing model against field benchmarks (needs the HTW zip; fetches PVGIS).
+``rcebat backtest``    stage 1 backtest on quarter-hour RCE (needs the HTW zip; fetches PSE and Open-Meteo).
 """
 
 from __future__ import annotations
@@ -79,8 +80,27 @@ def main(argv: list[str] | None = None) -> None:
     f.add_argument("--households", type=int, default=0, help="use only the first N households (0 = all)")
     f.add_argument("--workers", type=int, default=2)
     f.add_argument("--out", type=Path, default=Path("results/fieldcheck"))
+    b = sub.add_parser("backtest", help="stage 1: C0, C1, C* on quarter-hour RCE, 2025-10 to 2026-11")
+    b.add_argument("--htw-zip", type=Path, required=True)
+    b.add_argument("--households", type=int, default=0, help="use only the first N households (0 = all)")
+    b.add_argument("--workers", type=int, default=2)
+    b.add_argument("--out", type=Path, default=Path("results/backtest_stage1"))
     args = parser.parse_args(argv)
-    if args.cmd == "fieldcheck":
+    if args.cmd == "backtest":
+        from . import evaluate
+        from .data import hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
+
+        prices = rce(*evaluate.PERIOD)
+        weather = open_meteo_tilted(evaluate.LAT, evaluate.LON, *evaluate.PERIOD)
+        pv = hold_steps(pv_from_weather(weather, scale=evaluate.PV_SCALE), prices.index)
+        load = htw_households(args.htw_zip)
+        if args.households:
+            load = load.iloc[:, : args.households]
+        inputs = evaluate.build_inputs(load, prices, pv)
+        res = evaluate.run(inputs, workers=args.workers)
+        evaluate.write(res, evaluate.input_stats(inputs), args.out)
+        print((args.out / "summary.md").read_text())
+    elif args.cmd == "fieldcheck":
         from . import fieldcheck
         from .data import htw_households, pvgis_hourly, to_steps
 

@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **scaffold and evaluation model checked against field data; no backtest yet.** The research design, hypotheses and data sources
+Status: **evaluation model checked against field data; backtest stage 1 (C0, C1, C*) done, forecast-driven controllers next.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -15,6 +15,7 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 | `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule; PV and battery serve the house first | yes |
 | `plant.py` | the installation the controllers run on: part-load discharge losses (Schmidt-Sauer form) and standby, three device archetypes from the HTW Stromspeicher-Inspektion 2026; executes any controller's setpoints | yes |
 | `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh for the optimiser; a quick rainflow-and-Miner model for tests | yes |
+| `evaluate.py` | backtest stage 1: C0, C1 and C* on quarter-hour RCE 2025-10 to 2026-11, steady-state net-billing bill, deposit valued by month, ageing under nine model-scenario combinations, NPV with and without PME2 | parts (inputs, deposit, subsidy); full run from the CLI |
 | `fieldcheck.py` | C1 on 74 HTW households with PVGIS PV, aged over 10 years, compared with field data | yes (synthetic); full run needs the HTW zip |
 | `economics.py` | NPV with replacement at a state-of-health threshold | yes |
 | `data.py` | PSE API v2 (`rce-pln`, `his-wlk-cal`), Open-Meteo archive, PVGIS hourly PV, HTW Berlin load profiles; cached | parsing only, no live calls in tests |
@@ -28,6 +29,14 @@ need a fitted factor of about 3.5. The Naumann model is the headline, the other 
 combinations are reported beside it. Standby and part-load losses of the inverter take 2-32 % of the battery's
 saving, depending on the device, so every result also carries three device archetypes.
 
+## Backtest stage 1, in short
+
+On quarter-hour RCE from December 2025 to November 2026, a 10 kWh battery under plain self-consumption saves about
+730 PLN a year on the median household's bill, and perfect foresight about 1 100. Its ageing, mostly calendar ageing
+under the headline model, costs about 1 250 PLN a year, and the 10-year NPV is negative in every combination tried,
+with or without the PME2 subsidy. Perfect foresight adds at most about 390 PLN a year over self-consumption after
+ageing, which caps what a forecast-driven controller can add. See results/backtest_stage1/summary.md.
+
 Next: forecast-driven controllers C2-C4, 2026 distribution tariffs, replacement cost scenarios, the walk-forward
 backtest.
 
@@ -37,6 +46,7 @@ backtest.
 pip install -e ".[dev]"
 rcebat demo            # synthetic fortnight; tests the pipeline, not the hypotheses
 rcebat fieldcheck --htw-zip path/to/csv_1min.zip   # about 10 minutes on two cores
+rcebat backtest --htw-zip path/to/csv_1min.zip     # stage 1, about an hour on two cores
 pytest
 ruff check .
 ```
@@ -44,7 +54,7 @@ ruff check .
 ## Data
 
 PSE publishes no licence for its API data, so the repository does not contain them: they are downloaded at run time
-into `data/` (ignored by git). Open-Meteo data are CC BY 4.0. The HTW Berlin load profiles (Tjaden et al. 2015) are
+into `data/` (ignored by git). Open-Meteo data (weather for PV) are CC BY 4.0. The HTW Berlin load profiles (Tjaden et al. 2015) are
 downloaded by hand from the HTW share named in `rcebattery/data.py` and are not redistributed; only per-household
 summary statistics are in `results/`. PVGIS output is fetched and cached. `rcebattery/_blast` is NREL BLAST-Lite code
 under BSD-3 (its LICENSE and NOTICE are kept). See PLAN.md for every source.

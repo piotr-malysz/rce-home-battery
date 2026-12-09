@@ -80,6 +80,7 @@ def settle(
 
     months = energy_cost.index
     lots: list[list] = []  # [month, remaining amount, refund cap]
+    fate: dict = {}  # month of the lot -> credit, refund, forfeited, open
     rows = []
     for m in months:
         refund = forfeited = 0.0
@@ -90,10 +91,12 @@ def settle(
                 paid_back = min(lot[1], lot[2])
                 refund += paid_back
                 forfeited += lot[1] - paid_back
+                fate[lot[0]].update(refund=paid_back, forfeited=lot[1] - paid_back, open=False)
             else:
                 keep.append(lot)
         lots = keep
         lots.append([m, float(credit.get(m, 0.0)), rules.refund_cap_share * float(refund_base.get(m, 0.0))])
+        fate[m] = {"credit": float(credit.get(m, 0.0)), "refund": 0.0, "forfeited": 0.0, "open": True}
 
         due = float(energy_cost[m])
         used = 0.0
@@ -119,7 +122,23 @@ def settle(
         )
     out = pd.DataFrame(rows).set_index("month")
     out["cash_paid"] = out["energy_paid_cash"] + out["distribution_cost"] + out["fixed_cost"] - out["refund"]
+    out.attrs["lots"] = pd.DataFrame.from_dict(fate, orient="index")
     return out
+
+
+def marginal_deposit_value(bill: pd.DataFrame, rules: NetBillingRules = NetBillingRules()) -> pd.Series:
+    """Value of one more PLN of deposit credited in each month, from the fate of that month's lot.
+
+    A lot that was used up for energy, or whose unused rest fitted under its refund cap, turns an extra PLN into a
+    PLN (used or refunded). A lot whose rest exceeded the cap loses the extra credit, but the extra export also raises
+    the cap: per PLN of credit that is ``refund_cap_share / correction_factor`` (0.24 with the default rules), or
+    ``refund_cap_share`` when the refund base includes the factor. Lots still open at the end of the bill are NaN.
+    """
+    lots = bill.attrs["lots"]
+    capped = rules.refund_cap_share * (1.0 if rules.refund_base_includes_factor else 1.0 / rules.correction_factor)
+    value = pd.Series(np.where(lots["forfeited"] > 1e-9, capped, 1.0), index=lots.index, dtype=float)
+    value[lots["open"].astype(bool)] = np.nan
+    return value
 
 
 def deposit_shadow_price(bill: pd.DataFrame, rules: NetBillingRules = NetBillingRules()) -> float:

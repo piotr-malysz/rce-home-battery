@@ -272,6 +272,65 @@ annual MWh, battery kWh = kWp, 0.5 C, SoC 5-100%, 10 years at 20 C. Results in r
   quarter-hour midpoints. Holding each value over its hour, as a first exploratory run did, shifts PV about 20
   minutes late.
 
+## Backtest stage 1 (design fixed 2026-12-09, before the first full run)
+
+`rcebat backtest`, module `rcebattery.evaluate`; results in results/backtest_stage1/.
+- **Period:** 2025-10-01 to 2026-11-30; the 12 months 2025-12-01 to 2026-11-30 are scored, the first two months
+  warm up the battery and the deposit.
+- **Prices:** quarter-hour RCE from the PSE API (40 900 quarter-hours, complete). PSE labels the repeated autumn
+  hour "02a" and skips the spring hour, so rows are placed by their order within each business day.
+- **Loads:** the 74 HTW profiles placed on the period by weekday and nearest day of year, at the same local clock
+  time (daylight saving handled; public holidays not matched).
+- **PV:** Open-Meteo archive plane-of-array irradiance for Warsaw (35 deg, south) and air temperature, NOCT model,
+  scaled by 0.981 so that the same model reproduces PVGIS on 2010 (hourly correlation 0.92;
+  `analysis/pv_check.py`). The report window yields 1 200 kWh/kWp.
+- **Sizing:** PV 1.0 and 1.5 kWp per MWh of annual load, both reported (1.0 is close to a balanced annual export
+  and import at this yield; 1.5 matches the field check and older, larger installations); battery 10 kWh / 5 kW.
+- **Tariff:** G11 2026, energy 0.62 and variable distribution 0.40 PLN/kWh gross; fixed charges omitted.
+- **Controllers:** C0; C1 on each device; C* planned on constant efficiencies and executed on each device, with no
+  ageing cost, the headline model's cycle wear cost (0.19 PLN/kWh) and the highest one (0.64 PLN/kWh).
+- **Deposit, two changes found while building stage 1:** (1) costs are scored in steady state, the window's flows
+  and prices repeated three years and the third year's cash counted, because a 12-month window leaves a large open
+  deposit balance whose value is arbitrary; (2) C* values exports by calendar month at the marginal value of that
+  month's deposit lot: 1 PLN per PLN if the lot is used or refunded in full, 0.24 if its rest exceeds the refund cap
+  (30 % of the month's export value without the 1.23 factor), because the extra credit is then lost except for the
+  rise in the cap. The earlier single average lambda overvalued summer exports of households with large PV.
+- **Ageing cost** per year = replacement cost (70 % of 2 000 PLN/kWh) x mean yearly fade over 10 years / 20 %.
+- **Testable in stage 1:** H4 (calendar share under C1) and H5 (NPV under C1). C* bounds what any controller can add
+  over C1, so a small C* - C1 gap after ageing would already say that H1 cannot hold by much. H1, H2 need C3/C4; H3
+  needs the capacity sweep.
+- **Central battery price** 2 000 PLN/kWh installed is a working assumption until the price index is chosen; NPV is
+  shown at 1 500-3 000 PLN/kWh with and without PME2.
+
+## Backtest stage 1: results (2026-12-09)
+
+Full tables in results/backtest_stage1/summary.md. Medians over the 74 households; PV 1.0 kWp per MWh first, 1.5 in
+brackets; `median` device; headline ageing (`naumann_lfp`, `lab`) unless stated.
+- **Inputs:** mean RCE 0.569 PLN/kWh, 3.8 % of quarter-hours negative, median daily evening-maximum minus
+  midday-minimum spread 0.69 PLN/kWh; PV 1 200 kWh/kWp.
+- **Bill saving against C0:** C1 734 (739) PLN/yr; C* with the headline wear cost 1 106 (945). Device matters: C1
+  saves 801 on the best and 531 on the worst device at PV 1.0.
+- **Ageing cost** 1 250 (1 331) PLN/yr under C1, 73 % of it calendar ageing, so it is paid whether the battery
+  works or not. Net value after ageing: C1 -522 (-615), C* -114 (-334) PLN/yr. The sign is model-dependent: under the
+  BLAST models as identified (`lab`), C1 is at +163 / -10 and C* at +499 / +404 PLN/yr (PV 1.0).
+- **What perfect foresight adds over C1, net of ageing:** +391 (+267) PLN/yr, positive for every household and under
+  every ageing model evaluated (+250 to +410 at PV 1.0, +100 to +280 at PV 1.5). This bounds H1: a causal controller can add at most this much.
+- **Pricing ageing in the optimiser** barely changes C*'s net value under the headline model (+5 (+15) PLN/yr over
+  no ageing cost); the highest wear cost (0.64 PLN/kWh) cuts battery exports from 983 to 372 kWh/yr and costs 107 (52)
+  PLN/yr when the headline model is the truth.
+- **Deposit:** at PV 1.5 the battery raises forfeited deposit from 105 (C0) to 426 (C1) PLN/yr, because it cuts
+  energy purchases that the deposit would otherwise pay; C* exporting at evening prices forfeits 1 300-1 500 PLN/yr.
+  Under net-billing the deposit takes part of the battery's value.
+- **H4** (calendar share >= 0.30 under C1): 0.73 under the headline; holds for six of the seven model-scenario
+  combinations evaluated and fails for `lfp_250ah` `field` (0.27). By the registered rule: model-dependent, supported
+  under the headline.
+- **H5** (no subsidy, 10 kWh at the central 2 000 PLN/kWh, median-load household, C1): NPV -14 375 (-13 918) PLN.
+  Negative in every one of the 320 combinations of controller, ageing model, price (1 500-3 000 PLN/kWh) and subsidy
+  (median over households); the best case, C* with PME2 at 1 500 PLN/kWh, is about -2 400 PLN. Supported.
+- **Caveats:** German load profiles on a Polish calendar; one location; G11 2026 rates for the whole year; fixed
+  charges omitted; C* knows the future; NPV has no residual value after 10 years (the battery still holds about
+  82 % of its capacity under the headline model) and lets the saving fall with state of health.
+
 ## Review of 2026-12-09: what to improve (before any backtest)
 
 Found by a literature, code and rules search after the field check. Ordered by how much each item can move the
