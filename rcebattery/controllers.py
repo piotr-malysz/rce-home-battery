@@ -68,30 +68,49 @@ def no_battery(df: pd.DataFrame, site: Site) -> pd.DataFrame:
     return greedy(df, Battery(capacity_kwh=0.0, power_kw=0.0, soc_initial=0.0, soc_min=0.0), site)
 
 
-def greedy(df: pd.DataFrame, battery: Battery, site: Site) -> pd.DataFrame:
-    """C1: charge from PV surplus, discharge to cover the house, never trade with the grid."""
+def greedy(df: pd.DataFrame, battery: Battery, site: Site, device=None) -> pd.DataFrame:
+    """C1: charge from PV surplus, discharge to cover the house, never trade with the grid.
+
+    With a ``plant.Device`` the battery runs on that device's losses (part-load discharge losses, standby drawn from
+    the grid when idle, reported in an extra ``standby`` column); without one, on the constant efficiencies of
+    ``battery``.
+    """
     _check_inputs(df)
     pv = df["pv_kwh"].to_numpy(float)
     load = df["load_kwh"].to_numpy(float)
     n = len(df)
     out = np.zeros((n, len(FLOW_COLUMNS)))
+    standby = np.zeros(n)
     p_step = battery.power_kw * STEP_HOURS
     cap_step = site.export_cap_kw * STEP_HOURS
+    eta_ch = device.eta_charge if device is not None else battery.eta_charge
+    standby_step = device.standby_w / 1000.0 * STEP_HOURS if device is not None else 0.0
     e = battery.soc_initial * battery.capacity_kwh
     for t in range(n):
         pv_load = min(pv[t], load[t])
         surplus = pv[t] - pv_load
         deficit = load[t] - pv_load
-        ch = min(surplus, p_step, max(battery.e_max - e, 0.0) / battery.eta_charge) if battery.capacity_kwh else 0.0
-        e += ch * battery.eta_charge
+        ch = min(surplus, p_step, max(battery.e_max - e, 0.0) / eta_ch) if battery.capacity_kwh else 0.0
+        e += ch * eta_ch
         rest = surplus - ch
         pv_exp = min(rest, cap_step)
         curt = rest - pv_exp
-        dis = min(deficit, p_step, max(e - battery.e_min, 0.0) * battery.eta_discharge) if battery.capacity_kwh else 0.0
-        e -= dis / battery.eta_discharge if dis else 0.0
+        if not battery.capacity_kwh:
+            dis = 0.0
+        elif device is None:
+            dis = min(deficit, p_step, max(e - battery.e_min, 0.0) * battery.eta_discharge)
+            e -= dis / battery.eta_discharge if dis else 0.0
+        else:
+            dis = device.ac_to_deliver(min(deficit, p_step), max(e - battery.e_min, 0.0))
+            e -= device.discharge_dc_kwh(dis)
         imp = deficit - dis
         out[t] = [pv_load, ch, pv_exp, curt, dis, 0.0, imp, 0.0, e]
-    return pd.DataFrame(out, index=df.index, columns=FLOW_COLUMNS)
+        if battery.capacity_kwh and ch <= 1e-12 and dis <= 1e-12:
+            standby[t] = standby_step
+    flows = pd.DataFrame(out, index=df.index, columns=FLOW_COLUMNS)
+    if device is not None:
+        flows["standby"] = standby
+    return flows
 
 
 def _lp_window(
@@ -144,8 +163,14 @@ def _lp_window(
         r += 1
     a_eq = sparse.csr_matrix((vals, (rows, cols)), shape=(3 * n, n * k))
 
+    # Physics at the meter: PV serves the house first, so pv_load is fixed at min(pv, load). The battery also serves
+    # the house first; within a step it can still alternate between full discharge and rest, which lets it export
+    # while the house imports in part of the step. The convex hull of that is d * dis_exp <= (P - d) * dis_load,
+    # with d the house deficit and P the battery's energy per step (no export once d >= P).
+    deficit = load - np.minimum(pv, load)
+    p_bat = battery.power_kw * STEP_HOURS
     rows, cols, vals = [], [], []
-    b_ub = np.zeros(3 * n)
+    b_ub = np.zeros(4 * n)
     r = 0
     for t in range(n):
         for j, lim in (((PV_EXP, DIS_EXP), site.export_cap_kw), ((PV_CH, GRID_CH), battery.power_kw),
@@ -154,7 +179,10 @@ def _lp_window(
                 rows.append(r), cols.append(v(t, jj)), vals.append(1.0)
             b_ub[r] = lim * STEP_HOURS
             r += 1
-    a_ub = sparse.csr_matrix((vals, (rows, cols)), shape=(3 * n, n * k))
+        rows.append(r), cols.append(v(t, DIS_EXP)), vals.append(deficit[t])
+        rows.append(r), cols.append(v(t, DIS_LOAD)), vals.append(-(p_bat - deficit[t]))
+        r += 1
+    a_ub = sparse.csr_matrix((vals, (rows, cols)), shape=(4 * n, n * k))
 
     bounds = []
     for t in range(n):
@@ -163,6 +191,8 @@ def _lp_window(
                 bounds.append((battery.e_min, battery.e_max))
             elif j == GRID_CH and not site.allow_grid_charging:
                 bounds.append((0.0, 0.0))
+            elif j == PV_LOAD:
+                bounds.append((min(pv[t], load[t]),) * 2)
             else:
                 bounds.append((0.0, None))
     res = linprog(c, A_ub=a_ub, b_ub=b_ub, A_eq=a_eq, b_eq=b_eq, bounds=bounds, method="highs")
@@ -219,9 +249,10 @@ def perfect_foresight(
 
 
 def grid_flows(flows: pd.DataFrame) -> pd.DataFrame:
-    """Meter view of a flow table: energy imported and exported per step."""
+    """Meter view of a flow table: energy imported and exported per step (standby, if modelled, is imported)."""
+    standby = flows["standby"] if "standby" in flows else 0.0
     return pd.DataFrame(
-        {"import_kwh": flows["imp"] + flows["grid_ch"], "export_kwh": flows["pv_exp"] + flows["dis_exp"]},
+        {"import_kwh": flows["imp"] + flows["grid_ch"] + standby, "export_kwh": flows["pv_exp"] + flows["dis_exp"]},
         index=flows.index,
     )
 

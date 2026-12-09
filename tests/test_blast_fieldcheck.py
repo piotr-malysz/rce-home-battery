@@ -88,7 +88,8 @@ def test_fieldcheck_household_and_calibration_on_synthetic_fortnight():
     df = synthetic(days=14)
     pv_per_kwp = df["pv_kwh"] / 8.0
     sizing = fieldcheck.Sizing(kwp_per_mwh=1.5 * 365 / 14)  # the fortnight stands in for a year
-    soc, stats = fieldcheck.household_path(df["load_kwh"], pv_per_kwp, sizing)
+    soc, rise, stats = fieldcheck.household_path(df["load_kwh"], pv_per_kwp, sizing)
+    assert rise.shape == soc.shape and rise[0] == 0.0 and rise.max() > 0
     assert soc.min() >= 0.05 - 1e-9 and soc.max() <= 1.0 + 1e-9
     assert stats["efc_per_year"] > 0 and 0 < stats["self_sufficiency"] < 1
     scalar = fieldcheck.calibrate(soc, "lfp_250ah", 4.0, years=1.0)

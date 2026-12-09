@@ -114,16 +114,24 @@ at high SoC are later refinements. Variants without the ageing term are run to m
 ## Ageing evaluation
 
 All controllers are scored on the same ex-post ageing model, independent of the cost used inside the optimiser.
-Revised 2026-12-09 after the field check below, before any backtest:
-- models: NREL BLAST-Lite `Lfp_Gr_250AhPrismatic` (large-format LFP, the cell format of current home batteries) and
-  `Lfp_Gr_SonyMurata3Ah_Battery` (identified by NREL on the Naumann et al. TUM data), vendored in
-  `rcebattery/_blast`. Both count cycles by rainflow and track calendar and cycle loss separately;
-- the year's SoC path is repeated over the battery's life at a constant cell temperature, 20 C (10-30 C reported);
-- each model runs under three `degradation_scalar` scenarios: `lab` (1.0), `pack` (1.33, BLAST-Lite's rule of thumb
-  that packs live 20-30% shorter than cells) and `field` (3.65 and 3.74, fitted so that C1 loses 2.5 points a
-  year, the middle of Figgener et al.'s 2-3; the 2 and 3 point fits are 2.6-4.9);
-- **headline:** `lfp_250ah` with `field`. The other five combinations are reported beside every headline number, and
-  a conclusion whose sign changes across them is reported as model-dependent, not as a finding;
+Revised twice on 2026-12-09, after the field checks below and before any backtest (the first revision made
+`lfp_250ah` with a field scalar of 3.65 the headline; it is now a sensitivity):
+- **models** (`ageing.AGEING_MODELS`): `naumann_lfp`, the Naumann et al. calendar (2018) and cycle (2020) models with
+  their published coefficients, implemented here and checked against TUM simses 2.1.1 (calendar identical to machine
+  precision, cycle within 0.02 % over two years); and the NREL BLAST-Lite models `lfp_250ah` (large-format LFP) and
+  `lfp_sony_murata` (NREL's own identification on the Naumann data), vendored in `rcebattery/_blast`;
+- **temperature:** room temperature 20 C (10-30 C reported) plus self-heating of the cells from a lumped thermal
+  model (`ageing.cell_temperature`; parameters estimated, to be fitted to the Figgener data);
+- **plant:** every controller runs on, or is executed on, the `median` device of `rcebattery.plant` (part-load
+  discharge losses, 15 W standby); the `best` and `worst` devices are reported beside it;
+- **scalars:** `lab` (1.0), `pack` (1.33, BLAST-Lite's rule of thumb that packs live 20-30 % shorter than cells) and
+  `field` (fitted so that C1 loses 2.5 points a year over 8 years: 1.21 for `naumann_lfp`, 3.63 and 3.45 for the
+  BLAST models);
+- **headline:** `naumann_lfp` with `lab`. Reason: it is the model the plan named from the start, and as published it
+  already lands inside the field range (2.09 points a year under C1, against 2-3 measured) without a fitted scalar,
+  whereas the BLAST models need a factor of 3.5-3.6 fitted to a mixed-chemistry, first-generation field average.
+  The other eight combinations are reported beside every headline number, and a conclusion whose sign changes
+  across them is reported as model-dependent, not as a finding;
 - replacement at 80% (sensitivity 70%) state of health.
 The quick rainflow-and-Miner model in `ageing.py` keeps illustrative parameters and is used only in tests and the
 synthetic demo.
@@ -161,9 +169,10 @@ equivalent full cycles a year under C1). A null result for H1 or H2 is reported 
 - Rainflow output matches the reference package on random and recorded SoC paths.
 - C1 on a German profile reproduces the order of magnitude of Figgener et al.: about 200 equivalent full cycles and
   2-3 points of fade per year. If it does not, the ageing model is recalibrated before any hypothesis is tested.
-  Done 2026-12-09 (`rcebat fieldcheck`, results/fieldcheck/summary.md): cycles pass (median 229 a year, range
-  155-251, over 74 households); fade did not (about 1 point a year as identified in the lab), so the `field`
-  scenario was added. See "Field check of the ageing model" below.
+  Done 2026-12-09 (`rcebat fieldcheck`, results/fieldcheck/summary.md): cycles pass (median 234 a year, range
+  158-256, over 74 households, `median` device); fade passes for `naumann_lfp` as published (2.09 points a year over
+  8 years) and fails for the BLAST models as identified (about 1 point), which therefore carry the `field` scalar.
+  See "Field check of the ageing model" below.
 
 ## Repository layout
 
@@ -173,6 +182,7 @@ rcebattery/
     tariffs.py      net-billing deposit (x1.23, 12 months, refund cap), distribution and seller tariffs
     forecasts.py    PV and load forecasts, point and quantile; D+1 price forecast
     controllers.py  C0-C4 and C* (LP via HiGHS)
+    plant.py        installation model: part-load losses, standby; executes any controller's setpoints
     ageing.py       BLAST-Lite LFP models with scalar scenarios, wear cost for the optimiser; quick rainflow model
     _blast/         vendored NREL BLAST-Lite code (BSD-3)
     fieldcheck.py   C1 on HTW households with PVGIS PV, ageing against field benchmarks
@@ -206,8 +216,32 @@ Reference only unless the licence allows reuse in an MIT project.
   lambda = 1 would have overstated the value of evening exports. Whether lambda is near 1 or near the refund share
   for a real household is an empirical question of the backtest, reported per household.
 - **Refund base.** The refund cap is applied to the export value without the 1.23 factor; flagged below.
+- **House first in the LP (bug fixed 2026-12-09, before any backtest).** The first LP let PV go to the grid while
+  the house bought from it whenever the export value exceeded the import price, which the meter's physics forbids.
+  `pv_load` is now fixed at min(PV, load), and battery export is bounded by the time-sharing hull
+  d * dis_exp <= (P - d) * dis_load (the battery may alternate between full discharge and rest within a step, but
+  always serves the house first). Found by the test that runs an LP plan through the plant model.
 
 ## Field check of the ageing model (2026-12-09, before any backtest)
+
+**Second run (same day): three models, real device, self-heating.** `naumann_lfp` added, C1 run on the `median`
+device, cell temperature with self-heating. Medians over the 74 households, 10 years at 20 C room temperature:
+- cycles 234 a year (158-256); mean SoC 0.42; mean self-heating 1.45 K (1.01-1.80);
+- `naumann_lfp` as published: 2.09 points a year over 8 years (2.01-2.15), 5.9 in the first year (square-root law),
+  calendar share 0.68; field scalar 1.21 (0.97-1.45 for 2-3 points a year);
+- BLAST models as identified: 0.99 (`lfp_250ah`) and 1.18 (`lfp_sony_murata`) points a year over 8 years; field
+  scalars 3.63 and 3.45;
+- self-heating raises 10-year fade by 3 % (`naumann_lfp`), 6 % (`lfp_sony_murata`) and 0 % (`lfp_250ah`); a room
+  10 C colder or warmer moves `naumann_lfp` by -15 % / +18 %;
+- devices: the battery cuts grid import by 1487 kWh a year on constant efficiencies, 1465 on the `best`, 1393 on
+  the `median` and 1154 on the `worst` device (standby 16, 62 and 271 kWh a year);
+- wear cost for the optimiser, `naumann_lfp` `lab`: 0.134 PLN per kWh delivered per 1000 PLN/kWh of replacement cost
+  (0.06-0.46 across all nine combinations).
+- **Caveat on shape:** the Naumann laws are square-root in time and cycles, so fade is front-loaded (5.9 points in
+  year 1, 1.9 a year on average over 10), while Figgener et al. report near-linear field trends. Compare the shape,
+  not only the mean, once per-system field data are used (review item 2).
+
+The first run's bullets below are kept as run; their scalars were superseded by the second run.
 
 Setup: C1 on the 74 HTW Berlin households (2010 load) with PVGIS PV for Warsaw (2010 weather), PV kWp = 1.5 x
 annual MWh, battery kWh = kWp, 0.5 C, SoC 5-100%, 10 years at 20 C. Results in results/fieldcheck/.
@@ -245,7 +279,7 @@ answer. Nothing here changes the registered hypotheses; items marked *model* cha
 done, or explicitly dropped, before the first backtest run.
 
 Ageing
-1. *model* **Third ageing model: Naumann et al. as published.** TUM's simses (BSD-3, v2.1.1) carries the published
+1. *model*, **done** (headline since the second field-check run) **Third ageing model: Naumann et al. as published.** TUM's simses (BSD-3, v2.1.1) carries the published
    coefficients of the Naumann calendar (2018, sqrt-time, temperature and SoC stress) and cycle (2020, sqrt-FEC,
    C-rate and depth stress) models. A scratch run on three HTW households under C1 at 20 C gives about 2.0 points a
    year over 8 years (calendar share 0.68-0.75) without any scalar, against 1.13 for NREL's re-identification of the
@@ -290,7 +324,7 @@ Rules and economics
    (high-voltage, budget), 315 (high-voltage, premium). Add installation, inverter and backup from quotes.
 
 System losses and cost metrics (exploratory checks of 2026-12-09, results/checks/2026-12-09_losses_lcos.md)
-11. *model* **Part-load and standby losses in the evaluation.** The constant 0.95/0.95 efficiencies hide the losses
+11. *model*, **done** (`rcebattery.plant`) **Part-load and standby losses in the evaluation.** The constant 0.95/0.95 efficiencies hide the losses
     that HTW's Stromspeicher-Inspektion 2026 measures: standby 4-64 W and discharge efficiency at 100 W from 66 to
     86 %. With a Schmidt-Sauer loss curve P_loss = p0 + k1 P + k2 P^2 fitted to those figures, the battery's saving
     under C1 falls by 2 % (best device), 9 % (median) and 32 % (worst named device), median over the households, at
@@ -305,7 +339,8 @@ System losses and cost metrics (exploratory checks of 2026-12-09, results/checks
     (instantly above 264 V); while disconnected, the house buys from the grid. A battery that charges at the PV
     peak lowers export and so the voltage rise (roughly R P / U on a resistive LV feeder), adding value outside the
     tariff. No open voltage data for Polish feeders were found; at most a scenario, not a headline.
-14. **Battery temperature: a lumped model, not finite elements.** C dT/dt = P_loss - hA (T - T_room), with
+14. **done** (`ageing.cell_temperature`, parameters still estimated) **Battery temperature: a lumped model, not
+    finite elements.** C dT/dt = P_loss - hA (T - T_room), with
     C ~ 11 kJ/K per kWh and hA ~ 8 W/K for a 10 kWh cabinet (assumed, not measured), on the C1 path of the median
     household: mean self-heating 1.4 K (3.4 K for lossy cells), which raises 10-year fade by 6 % (14 %) in
     `lfp_sony_murata` and not at all in `lfp_250ah`. A 5 K error in the room temperature moves it by -16 % / +18 %.

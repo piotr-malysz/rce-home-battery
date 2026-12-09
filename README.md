@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **scaffold and ageing field check; no backtest yet.** The research design, hypotheses and data sources
+Status: **scaffold and evaluation model checked against field data; no backtest yet.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -12,19 +12,21 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 | module | content | tested |
 |---|---|---|
 | `tariffs.py` | net-billing deposit: RCE x 1.23, zero for negative RCE, 12-month FIFO expiry, refund cap; energy vs distribution charges; deposit shadow price | yes |
-| `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule | yes |
-| `ageing.py` | NREL BLAST-Lite LFP models (vendored in `_blast/`, BSD-3) with `lab`, `pack` and field-fitted scalars; wear cost per kWh for the optimiser; a quick rainflow-and-Miner model with illustrative parameters for tests | yes |
+| `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule; PV and battery serve the house first | yes |
+| `plant.py` | the installation the controllers run on: part-load discharge losses (Schmidt-Sauer form) and standby, three device archetypes from the HTW Stromspeicher-Inspektion 2026; executes any controller's setpoints | yes |
+| `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh for the optimiser; a quick rainflow-and-Miner model for tests | yes |
 | `fieldcheck.py` | C1 on 74 HTW households with PVGIS PV, aged over 10 years, compared with field data | yes (synthetic); full run needs the HTW zip |
 | `economics.py` | NPV with replacement at a state-of-health threshold | yes |
 | `data.py` | PSE API v2 (`rce-pln`, `his-wlk-cal`), Open-Meteo archive, PVGIS hourly PV, HTW Berlin load profiles; cached | parsing only, no live calls in tests |
 
-## Ageing field check, in short
+## Field check of the evaluation model, in short
 
-Under plain self-consumption (C1) the 74 households run 229 equivalent full cycles a year (median), as in the field.
-The LFP cell models as identified in the lab lose about 1 point of capacity a year; home batteries in the field lose
-2-3 (Figgener et al. 2024). The backtest therefore carries three scalar scenarios (`lab`, `pack`, `field`) for each
-of two cell models. The models disagree on whether cycling or calendar ageing dominates, which moves the wear cost
-of a discharged kWh by a factor of 2-3.
+Under plain self-consumption (C1) the 74 households run 234 equivalent full cycles a year (median), as in the
+field. The Naumann et al. LFP model as published loses 2.1 points of capacity a year over 8 years, inside the 2-3
+points home batteries lose in the field (Figgener et al. 2024); the NREL BLAST-Lite models lose about 1 point and
+need a fitted factor of about 3.5. The Naumann model is the headline, the other eight model-and-scenario
+combinations are reported beside it. Standby and part-load losses of the inverter take 2-32 % of the battery's
+saving, depending on the device, so every result also carries three device archetypes.
 
 Next: forecast-driven controllers C2-C4, 2026 distribution tariffs, replacement cost scenarios, the walk-forward
 backtest.

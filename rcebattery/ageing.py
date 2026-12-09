@@ -3,13 +3,19 @@
 Every controller is scored on the same ageing model, independent of any ageing cost used inside an optimiser
 (PLAN.md, "Ageing evaluation").
 
-Evaluation model: NREL BLAST-Lite LFP cell models (vendored in ``rcebattery._blast``), run on the SoC path repeated
-over the battery's life, with a ``degradation_scalar`` per scenario (``SCALAR_SCENARIOS``):
+Evaluation models (``AGEING_MODELS``), each run on the SoC path repeated over the battery's life by
+``simulate_life``:
+- ``naumann_lfp``: the Naumann et al. calendar (2018) and cycle (2020) models with their published coefficients;
+- ``lfp_250ah`` and ``lfp_sony_murata``: NREL BLAST-Lite LFP cell models (vendored in ``rcebattery._blast``).
+Cell temperature can vary in time: ``cell_temperature`` adds self-heating to the room temperature (lumped model).
+Each model runs with a ``degradation_scalar`` per scenario (``SCALAR_SCENARIOS``):
 - ``lab``: the cell model as identified on laboratory data;
 - ``pack``: BLAST-Lite's own rule of thumb that packs live 20-30 % shorter than cells;
 - ``field``: scaled so that PV-only operation of the median HTW household loses 2.5 points of capacity a year,
   the middle of the 2-3 points Figgener et al. (2024) measured on 21 home storage systems.
 The field scalars come from ``rcebattery.fieldcheck`` (results/fieldcheck/summary.md).
+Headline (PLAN.md, "Ageing evaluation"): ``naumann_lfp`` with ``lab``; the other eight combinations are reported
+beside it.
 
 Quick model (``CycleLife``, ``CalendarLife``, ``ageing_summary``): rainflow counting with Miner's rule and a
 square-root-of-time calendar law. Its parameters are ILLUSTRATIVE; it is kept for fast unit tests and the synthetic
@@ -97,19 +103,21 @@ def ageing_summary(flows: pd.DataFrame, capacity_kwh: float, cycle_life: CycleLi
     }
 
 
-# --- Evaluation model: BLAST-Lite cells, scaled per scenario ---------------------------------------------------------
+# --- Evaluation models: names, scenarios; BLAST-Lite cells ----------------------------------------------------------
 
 BLAST_MODELS = {
     "lfp_250ah": Lfp_Gr_250AhPrismatic,  # large-format prismatic LFP, the cell format of current home batteries
     "lfp_sony_murata": Lfp_Gr_SonyMurata3Ah_Battery,  # identified on the Naumann et al. (TUM) LFP ageing data
 }
+AGEING_MODELS = ("naumann_lfp", *BLAST_MODELS)
 
 # Degradation scalars, registered in PLAN.md ("Ageing evaluation") before any backtest. ``field`` was fitted by
-# ``rcebattery.fieldcheck`` (C1 on the median HTW household, 20 C, 8 years, target 2.5 points a year).
+# ``rcebattery.fieldcheck`` (C1 on the median HTW household, the ``median`` device, 20 C room temperature plus
+# self-heating, 8 years, target 2.5 points a year).
 SCALAR_SCENARIOS = {
-    "lab": {"lfp_250ah": 1.0, "lfp_sony_murata": 1.0},
-    "pack": {"lfp_250ah": 1.33, "lfp_sony_murata": 1.33},
-    "field": {"lfp_250ah": 3.65, "lfp_sony_murata": 3.74},
+    "lab": {"naumann_lfp": 1.0, "lfp_250ah": 1.0, "lfp_sony_murata": 1.0},
+    "pack": {"naumann_lfp": 1.33, "lfp_250ah": 1.33, "lfp_sony_murata": 1.33},
+    "field": {"naumann_lfp": 1.21, "lfp_250ah": 3.63, "lfp_sony_murata": 3.45},
 }
 
 
@@ -181,3 +189,133 @@ def wear_cost_per_kwh(capex_per_kwh: float, cycle_fade_per_efc: float, end_of_li
     if end_of_life_fade <= 0 or eta_discharge <= 0:
         raise ValueError("end_of_life_fade and eta_discharge must be positive")
     return capex_per_kwh * cycle_fade_per_efc / end_of_life_fade / eta_discharge
+
+
+# --- Evaluation model: Naumann et al. LFP model as published ---------------------------------------------------------
+
+# Naumann et al., J. Energy Storage 17 (2018) 153-169 (calendar) and J. Power Sources 451 (2020) 227666 (cycle), cell
+# Sony/Murata US26650FTC1. Coefficients as transcribed in TUM simses 2.1.1 (BSD-3-Clause,
+# simses/model/degradation/sony_lfp_*.py). Capacity loss in per unit; calendar time in seconds.
+NAUMANN = {
+    "k_ref": 1.2571e-05,  # calendar rate at 25 C, per sqrt(s)
+    "ea": 17126.0,  # J/mol
+    "c_soc": 2.8575,
+    "d_soc": 0.60225,
+    "t_ref_c": 25.0,
+    "a_crate": 0.0630,
+    "b_crate": 0.0971,
+    "c_dod": 4.0253,
+    "d_dod": 1.0923,
+}
+_R_GAS = 8.3144598
+
+
+def half_cycles(soc, step_s: float) -> pd.DataFrame:
+    """Half-cycles between SoC direction reversals, as simses' ``HalfCycleDetector`` finds them.
+
+    Steps without SoC change are skipped (they neither end a half-cycle nor add time). Columns: ``end`` (index of the
+    SoC sample that closes the half-cycle), ``dod``, ``c_rate`` (dod per hour of movement), ``fec`` (dod / 2). A
+    half-cycle still open at the end of the path is not counted.
+    """
+    soc = np.asarray(soc, dtype=float)
+    d = np.diff(soc)
+    moving = np.flatnonzero(d != 0.0)
+    if moving.size < 2:
+        return pd.DataFrame(columns=["end", "dod", "c_rate", "fec"])
+    sign = np.sign(d[moving])
+    turn = np.flatnonzero(sign[1:] != sign[:-1]) + 1  # positions in ``moving`` where a new direction starts
+    starts = np.r_[0, turn]
+    rows = []
+    for a, b in zip(starts[:-1], starts[1:]):
+        first, last = moving[a], moving[b - 1]  # steps of this half-cycle
+        dod = abs(soc[last + 1] - soc[first])
+        hours = (b - a) * step_s / 3600.0
+        rows.append((last + 1, dod, dod / hours if hours > 0 else 0.0, dod / 2.0))
+    return pd.DataFrame(rows, columns=["end", "dod", "c_rate", "fec"])
+
+
+def naumann_life(soc, step_s: float, temperature_c, years: float, degradation_scalar: float = 1.0) -> pd.DataFrame:
+    """Naumann calendar and cycle capacity loss, the SoC path repeated until ``years`` have passed.
+
+    Both parts follow square-root laws with virtual time (calendar) or virtual cycle count (cycle) carried across
+    changing stress, as in simses; that is the same as loss = sqrt(sum of stress^2 x increment). Calendar stress uses
+    each step's end SoC and temperature; cycle stress uses each half-cycle's depth and C-rate (C-rate capped at 1,
+    the range of the cycle tests). The SoC path is taken as periodic: every repetition has the first one's
+    half-cycles. Returns the same columns as ``blast_life``, one row per day.
+    """
+    soc = np.asarray(soc, dtype=float)
+    n = soc.size - 1
+    temp = np.broadcast_to(np.asarray(temperature_c, dtype=float), soc.shape)[1:]
+    p = NAUMANN
+    k_t = p["k_ref"] * np.exp(-p["ea"] / _R_GAS * (1.0 / (temp + 273.15) - 1.0 / (p["t_ref_c"] + 273.15)))
+    k_soc = p["c_soc"] * (soc[1:] - 0.5) ** 3 + p["d_soc"]
+    cal_sq = np.cumsum((degradation_scalar * k_t * k_soc) ** 2 * step_s)  # sum of stress^2 dt, per step
+    hc = half_cycles(soc, step_s)
+    cyc_inc = np.zeros(n)
+    if not hc.empty:
+        stress = (p["a_crate"] * hc["c_rate"].clip(upper=1.0) + p["b_crate"]) * (p["c_dod"] * (hc["dod"] - 0.6) ** 3
+                                                                                + p["d_dod"])
+        np.add.at(cyc_inc, hc["end"].to_numpy(int) - 1, (degradation_scalar * stress) ** 2 * hc["fec"])
+    cyc_sq = np.cumsum(cyc_inc)
+    efc = np.cumsum(np.abs(np.diff(soc))) / 2.0
+    steps_per_day = max(int(round(86400.0 / step_s)), 1)
+    path_years = n * step_s / (365.0 * 86400.0)
+    reps = int(np.ceil(years / path_years - 1e-9))
+    rows = [(0.0, 0.0, 0.0, 0.0)]
+    for r in range(reps):
+        for i in range(steps_per_day - 1, n, steps_per_day):
+            rows.append((r * path_years + (i + 1) * step_s / (365.0 * 86400.0),
+                         r * efc[-1] + efc[i], r * cal_sq[-1] + cal_sq[i], r * cyc_sq[-1] + cyc_sq[i]))
+    t, e, cs, ys = (np.array(c) for c in zip(*rows))
+    calendar = np.sqrt(cs)
+    cycle = np.sqrt(ys) / 100.0
+    return pd.DataFrame({"years": t, "efc": e, "q": 1.0 - calendar - cycle, "cycle_loss": cycle,
+                         "calendar_loss": calendar})
+
+
+def simulate_life(soc, step_s: float, temperature_c, years: float, model: str = "naumann_lfp",
+                  degradation_scalar: float = 1.0) -> pd.DataFrame:
+    """Capacity history of any model in ``AGEING_MODELS`` (columns as in ``blast_life``)."""
+    if model == "naumann_lfp":
+        return naumann_life(soc, step_s, temperature_c, years, degradation_scalar)
+    if model in BLAST_MODELS:
+        return blast_life(soc, step_s, temperature_c, years, model, degradation_scalar)
+    raise ValueError(f"unknown ageing model {model!r}; choose from {AGEING_MODELS}")
+
+
+# --- Cell temperature: room temperature plus self-heating (lumped model) ---------------------------------------------
+
+@dataclass(frozen=True)
+class Thermal:
+    """One thermal node for the battery cabinet: C dT/dt = P_loss - hA (T - T_room).
+
+    Defaults are estimates, not measurements (PLAN.md, review item 14): about 10 kg of LFP pack per kWh at
+    1.1 kJ/(kg K), a cabinet of about 1.6 m^2 per 10 kWh with natural convection (h ~ 5 W/(m^2 K)), and cell losses of
+    2.5 % of the power through the cells in each direction (HTW 2026: battery round trip 87.9-97.1 %). Fit them to the
+    Figgener et al. pack and room temperatures when those are used.
+    """
+
+    heat_capacity_j_per_k_per_kwh: float = 11e3
+    conductance_w_per_k_at_10kwh: float = 8.0
+    cell_loss_share: float = 0.025
+
+
+def cell_temperature(cell_power_kw, capacity_kwh: float, room_c, step_s: float,
+                     thermal: Thermal = Thermal()) -> np.ndarray:
+    """Cell temperature at each SoC sample (one more value than steps), starting at room temperature.
+
+    ``cell_power_kw`` is the absolute power through the cells in each step (charge or discharge). Exact update of
+    the first-order model for a constant loss within a step.
+    """
+    p = np.asarray(cell_power_kw, dtype=float)
+    room = np.broadcast_to(np.asarray(room_c, dtype=float), (p.size + 1,))
+    if capacity_kwh <= 0:
+        return room.copy()
+    c = thermal.heat_capacity_j_per_k_per_kwh * capacity_kwh
+    ha = thermal.conductance_w_per_k_at_10kwh * (capacity_kwh / 10.0) ** (2.0 / 3.0)
+    a = np.exp(-step_s * ha / c)
+    gain = thermal.cell_loss_share * 1000.0 * np.abs(p) / ha  # steady-state rise for each step's loss, K
+    rise = np.zeros(p.size + 1)
+    for i in range(p.size):
+        rise[i + 1] = rise[i] * a + gain[i] * (1.0 - a)
+    return room + rise
