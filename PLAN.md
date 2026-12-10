@@ -368,6 +368,26 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## NPV with residual value: result (2026-12-10, 20:17)
+
+results/residual/ (`rcebat residual`, seconds; cached runs only). Headline ageing, PV 1.0 first, 1.5 in brackets.
+- **Break-even prices barely move.** Median break-even with fade valued, no subsidy: C1 600 [730] PLN/kWh (+10
+  [+0]); C1d 710 [740] (+50 [+50]); C3b 1 100 [980] (+30 [+20]). With PME2 the rises are larger: C1 +50 [+20], C1d
+  +110 [+85], C3b +60 [+50]. That is within the expected 5-10 % for C1d, but below it for C1 and C3b.
+- **Why so small:** after 10 years the battery has little life left above the 80 % threshold. A 10 kWh battery
+  under C1 fades 1.79 points a year [1.90], which leaves about 0.1 of the life above the threshold. Small batteries,
+  which set C1's break-even at PV 1.5, fade 2.0-2.1 points a year and are below 80 % by year 10, so they carry no
+  residual at all. The credit is also discounted over 10 years.
+- **C1d's lead over C1 widens:** +110 PLN/kWh at PV 1.0 (from +70), and the reversal at PV 1.5 disappears (+10,
+  from -40). Its slower ageing now counts, but C3b stays well ahead.
+- **At market prices:** with PME2, some capacity pays at 1 500 PLN/kWh for one household of the 25 under C3b (2 %);
+  otherwise nothing pays at 1 500 or 3 000.
+- **10 kWh against the cheapest tariff:** the best option (C3b-g on G12, low cost, PME2) goes from +35 PLN (52 % of
+  households) to +575 PLN (64 %). Its break-even battery price with F 2 000 and PME2 goes from 705 to 794 PLN/kWh.
+  Median and high costs still pay for no one. H5 holds: -15 988 [-16 340] PLN.
+- **Against G11 with low cost and PME2,** some capacity pays for more households: C1d 64 % (from 43 %), C3b 88 %
+  (from 76 %), C1 20 % (from 11 %), PV 1.0.
+
 ## NPV with residual value, design (fixed 2026-12-10, 20:14, before any residual-value calculation)
 
 Why: the 10-year NPV credits nothing for the life left in the battery at year 10, and within 10 years no battery is
