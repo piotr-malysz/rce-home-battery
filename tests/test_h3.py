@@ -83,3 +83,22 @@ def test_compress_spread_keeps_the_daily_mean_and_scales_every_difference():
         a, b = rce[day == d], c[day == d]
         assert np.allclose(b - b.mean(), 0.5 * (a - a.mean()))
     assert np.allclose(compress_spread(rce, 1.0), rce)
+
+
+def test_cost_model_fixed_part_replacement_decline_and_break_even():
+    from rcebattery.evaluate import Finance, break_even_per_kwh, cost_terms, fade_schedule, npv_cost
+
+    flat = np.zeros_like(H3_PATH_T)
+    t = cost_terms(SAVING, flat, 10.0, "valued", Finance())
+    assert t["b"] == 0.0 and t["a"] == pytest.approx(450.0 * disc(10))
+    assert npv_cost(t["a"], t["b"], 10.0, 2000.0, 300.0, False) == pytest.approx(t["a"] - 5000.0)
+    v = break_even_per_kwh(t["a"], t["b"], 10.0, 2000.0, False)
+    assert v == pytest.approx((t["a"] - 2000.0) / 10.0, rel=1e-6)
+    steep = 0.03 * H3_PATH_T  # below 80 % after year 7
+    mid, repl, end = fade_schedule(steep, Finance())
+    assert repl == [7] and mid[7] == pytest.approx(1 - 0.015) and end == pytest.approx(1 - 0.09)
+    b0, b3 = (cost_terms(SAVING, steep, 10.0, "proportional", Finance(decline=g))["b"] for g in (0.0, 0.03))
+    d7 = 1.0 / 1.05 ** 7
+    assert b0 == pytest.approx(10 * d7) and b3 == pytest.approx(10 * 0.97 ** 7 * d7)
+    res = cost_terms(SAVING, steep, 10.0, "proportional", Finance(residual=True, decline=0.0))["b"]
+    assert res == pytest.approx(10 * d7 - 10 * (0.91 - 0.8) / 0.2 / 1.05 ** 10)

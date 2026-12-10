@@ -7,6 +7,7 @@
 ``rcebat h3``          capacity sweep 0-20 kWh (C1 on all households, C3b on the test sample) and the H3 test.
 ``rcebat spread``      question 3: the RCE spread scaled down by 25 and 50 %, on the test sample.
 ``rcebat tariffs``     G12 and dynamic import tariffs (2026 rates) on the test sample.
+``rcebat costs``       cost scenarios (fixed and per-kWh installed cost, finance) over the earlier runs.
 """
 
 from __future__ import annotations
@@ -136,8 +137,29 @@ def main(argv: list[str] | None = None) -> None:
     tf.add_argument("--cache", type=Path, default=Path("data/cache_tariffs"))
     tf.add_argument("--out", type=Path, default=Path("results/tariffs"))
     tf.add_argument("--run-only", action="store_true", help="fill the cache, write nothing")
+    co = sub.add_parser("costs", help="cost scenarios over the H3, tariff and low-wear runs (no simulation)")
+    co.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
+    co.add_argument("--h3-cache", type=Path, default=Path("data/cache_h3"))
+    co.add_argument("--spread-cache", type=Path, default=Path("data/cache_spread"))
+    co.add_argument("--tariff-cache", type=Path, default=Path("data/cache_tariffs"))
+    co.add_argument("--cache", type=Path, default=Path("data/cache_costs"), help="low-wear reruns (analysis/cost_rerun.py)")
+    co.add_argument("--out", type=Path, default=Path("results/costs"))
     args = parser.parse_args(argv)
-    if args.cmd == "tariffs":
+    if args.cmd == "costs":
+        import pandas as pd
+
+        from . import evaluate
+
+        sample = list(pd.read_csv(args.stage2 / "c3_sample.csv")["household"])
+        everyone = sorted({p.stem.rsplit("_", 1)[0] for p in args.h3_cache.glob("*_C1.pkl")})
+        h3 = evaluate.run_h3({}, None, [(h, "C1") for h in everyone] + [(h, "C3b") for h in sample], args.h3_cache)
+        tres = evaluate.run_tariffs({}, None, [(h, t) for t in evaluate.TARIFFS for h in sample], args.tariff_cache)
+        tres.update(sample=sample, h3=h3,
+                    spread=evaluate.run_spread({}, None, [(h, 1.0, (10.0,), False) for h in sample], args.spread_cache))
+        low = evaluate.run_tariffs({}, None, [(h, t) for t in ("G12", "G11") for h in sample], args.cache)
+        evaluate.write_costs(h3, tres, low, args.out)
+        print((args.out / "summary.md").read_text())
+    elif args.cmd == "tariffs":
         import pandas as pd
 
         from . import evaluate

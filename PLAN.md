@@ -347,7 +347,7 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
-## Cost scenarios, design (fixed 2026-12-10, 14:33, before any cost run)
+## Cost scenarios, design (fixed 2026-12-10, 14:32, before any cost run)
 
 The registered scenarios: battery capex (low, median, high from the price index), discount rate, replacement at 80 %
 (sensitivity 70 %) state of health, PME2. The proportional 2 000 PLN/kWh used so far is replaced by a fixed and a
@@ -384,6 +384,38 @@ per-kWh part, because the inverter and the installation do not scale with capaci
     households with a positive NPV, and the distribution of K*;
   - a tornado of the sensitivities around the median scenario for the best option at 10 kWh;
   - the break-even battery price v* per kWh for 10 kWh, given each scenario's F.
+
+## Cost scenarios: result (2026-12-10, 15:10)
+
+results/costs/ (`rcebat costs`; the low-wear reruns by `analysis/cost_rerun.py`, about 37 minutes). 10 kWh against
+the household's cheapest tariff without a battery, median NPV in PLN (share of households with a positive NPV),
+central finance, PV 1.0 [1.5]:
+
+| option | low | low + PME2 | median + PME2 | high + PME2 |
+|---|---|---|---|---|
+| C1 on G11 | -5 922 (0 %) | -3 222 (0 %) | -12 322 (0 %) | -20 922 (0 %) |
+| C3b on G11 | -4 073 (0 %) | -1 373 (8 %) | -10 473 (0 %) | -19 073 (0 %) |
+| C3b-g on G12 | -2 665 (8 %) [-4 030] | +35 (52 %) [-1 330 (16 %)] | -9 065 (0 %) | -17 665 (0 %) |
+
+- **The fixed part decides.** If the household has to buy a hybrid inverter and pay for installation (F = 8 000), no
+  battery price makes 10 kWh pay without PME2. Even with PME2 the battery would have to cost about 105 PLN/kWh
+  (median household, best option). With F = 2 000 (PV already on a hybrid inverter with backup), the break-even
+  battery price is 434 PLN/kWh, or 705 with PME2, for the best option at PV 1.0. The low scenario's 700 PLN/kWh
+  sits just there: the median household breaks even (+35 PLN) and half the households gain.
+- **Median and high cost: nothing pays** for any household, controller, tariff or subsidy. H5 holds under the new
+  cost model: C1, G11, 10 kWh, median cost, no subsidy, -16 669 [-16 546] PLN for the median of 74 households.
+- **Against G11 instead of the cheapest tariff** the picture looks better: with low cost and PME2, some capacity
+  pays for 76 % of the C3b households (K* 10 kWh). Most of that gain comes from the tariff switch the household could
+  make without a battery.
+- **Re-planning with the low scenario's wear cost (0.094 instead of 0.188 PLN/kWh) hardly matters:** under 100 PLN of
+  NPV. The G12 spread (0.54 PLN/kWh) dwarfs either wear cost, so grid charging barely changes.
+- **Finance:**
+  - the discount rate (3-8 %) moves NPV by under 1 000 PLN;
+  - within 10 years no battery reaches 80 %, so the replacement threshold and the battery price decline do
+    not matter;
+  - 15 years makes C1 worse, because a replacement in year 11-12 costs more than five more years save. It makes
+    the best option at PV 1.0 slightly better;
+  - a residual value for the battery's remaining life adds about 600-1 100 PLN.
 
 ## Import tariffs G12 and dynamic, design (fixed 2026-12-10, 12:58, before any tariff run)
 

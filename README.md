@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs.** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -90,7 +90,15 @@ imports fall in high-price hours and the regulated tariff is set below the marke
 is G12 with grid charging at the night rate, but it still loses about 230 PLN a year once ageing is priced (PV 1.0).
 10 kWh breaks even at about 630 PLN/kWh, or 900 with PME2. See results/tariffs/summary.md.
 
-Next: replacement cost scenarios, G12 zone layouts per operator, the walk-forward backtest.
+## Cost scenarios, in short
+
+With installed cost split into a fixed part (inverter, installation) and a per-kWh part, the fixed part decides. If
+a hybrid inverter has to be bought (about 8 000 PLN with installation), 10 kWh does not pay at any battery price
+without PME2. A budget battery at about 700 PLN/kWh, added to PV that already has a hybrid inverter, breaks even for
+the median household only with PME2, on G12 with grid charging. At median and high 2026 prices nothing pays. See
+results/costs/summary.md.
+
+Next: G12 zone layouts per operator, the walk-forward backtest, a write-up of the results.
 
 ## Usage
 
@@ -107,6 +115,8 @@ rcebat c4 --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.2079, "pv
 rcebat h3 --htw-zip path/to/csv_1min.zip   # capacity sweep and H3, about 3 h on two cores (resumes from data/cache_h3)
 rcebat spread --htw-zip path/to/csv_1min.zip   # question 3: spread scaled to 75 and 50 %, about 3 h (resumes from data/cache_spread)
 rcebat tariffs --htw-zip path/to/csv_1min.zip  # G12 and dynamic import tariffs, about 1.5 h (resumes from data/cache_tariffs)
+PYTHONPATH=. python analysis/cost_rerun.py 2           # low-wear reruns for the cost scenarios, about 40 minutes
+rcebat costs                                    # cost scenarios over the cached runs (no simulation)
 pytest
 ruff check .
 ```
