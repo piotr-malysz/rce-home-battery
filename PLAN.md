@@ -25,6 +25,24 @@ Polish studies (all case studies or NPV with simple dispatch; none prices ageing
 - Kazanecka et al. (2026), Energies 19(5) 1383: HEMS under a dynamic tariff, selected days of Aug and Oct 2025,
   DAM price forecasts, 10 kWh battery. Ageing is out of scope; the authors name battery life-cycle cost as the next
   step. This is the closest prior work and the gap this project fills.
+- Goryl (2025), Energies 18(15) 4090: measured 10 kWh battery with a heat pump, variable tariffs.
+- Michalski, Polanski and Nems (2024), Sustainability 16(13) 5635: 5 kWp, hourly net-billing at 2023 prices;
+  storage lifts sales profit by 35% (211 EUR/yr), but payback exceeds the 10-15-year warranty unless the battery is
+  cheap and subsidised. No ageing or replacement in the cash flows.
+- Neugebauer, d'Obyrn and Solowiej (2024), Energies 17(13) 3075: northeast Poland, 30 years; under net-billing
+  storage is optimal only with fast price growth.
+
+Sizing, tariffs and market (added 2026-12-10):
+- Jakus, Novakovic, Vasilj and Jolevski (2025), Energies 18(9) 2391: Croatia, MILP sizing with replacement cost;
+  under 15-minute net billing the optimum is about 3-7 kWh at 200 EUR/kWh, and storage fails at 450 EUR/kWh with
+  high sellback.
+- Lorenz et al. (2026), Energy Policy 209, 114952: 448 German households; a dynamic tariff adds 12.7% to a 10 kWh
+  battery's net gain.
+- Mirletz and Laws (2023), NREL/CP-7A40-86194: perfect forecasts overstate value by 1-8%.
+- Savelli (2026), Zenodo 19355160 (doi 10.1177/01956574261467508): +10% storage capacity cuts storage profit by 8%
+  in Europe; context for the spread-compression scenarios.
+- Angenendt, Zurmuhlen, Axelsen and Sauer (2018), Applied Energy 229, 884-899: forecast-based operation for battery
+  lifetime and less curtailment; the natural next controller (delayed charging).
 
 Ageing models and ageing-aware operation:
 - Xu, Zhao, Zheng, Litvinov and Kirschen (2018), IEEE Trans. Power Systems (arXiv 1707.04567): piecewise-linear
