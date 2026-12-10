@@ -347,6 +347,41 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## H3: capacity sweep, design (fixed 2026-12-10, 06:07, before any sweep run)
+
+H3 as registered: the NPV-optimal capacity with ageing priced is smaller than without (question 2: which capacity
+maximises NPV, with and without PME2).
+- **Runs:** the stage 2 test period (scored 2025-12-01 to 2026-11-30), median device, PV 1.0 and 1.5 kWp per MWh.
+  Capacities 0, 2.5, 5, 7.5, 10, 12.5, 15 and 20 kWh at 0.5C (power = capacity / 2 h, so 10 kWh keeps its 5 kW);
+  the median device's standby and part-load losses do not scale with size. Controllers: **C1 on all 74 households
+  (primary)**: what households run, with no ageing in its decisions, so only the valuation differs; **C3b** (export
+  floor 1.2079 PLN/kWh, deposit values from C1's ledger at the same capacity) on the 25-household test sample
+  (secondary; its floor contains the wear cost at 2 000 PLN/kWh and is not re-planned per price). Fade paths from each
+  run's SoC path over 15 years with self-heating; all seven ageing combinations for C1, the three Naumann ones for C3b.
+- **Valuations** of the same runs. NPV at 5 %, capex c PLN/kWh proportional to capacity, replacement at 70 % of the
+  initial capex when the state of health falls below 80 % (the fade path then restarts):
+  - **none:** the saving S(K) every year, no fade, no replacement;
+  - **fade, valued (primary):** year y earns S(K x SoH in the middle of year y), with S read from the household's own
+    sweep (monotone cubic interpolation through 0 and the seven capacities). A lost kWh of capacity costs what it
+    would have saved, which is little for a battery larger than the household's surplus (review item 3);
+  - **fade, proportional:** S(K) x SoH, as `economics.npv` in stage 1;
+  - **cost of capacity:** S(K) less 0.7 c K x mean yearly fade / 20 %, the net value used for H1 and H2.
+- **Optimum:** K* = the capacity with the highest NPV per household, ties to the smaller (K* = 0 where nothing pays).
+  Prices scanned: 250, 500, 750, 1 000, 1 250, 1 500, 2 000, 2 500 and 3 000 PLN/kWh; 1 500-3 000 is the registered
+  market range. The scan below it is added because stage 1 found the NPV of 10 kWh negative in all 320 combinations,
+  so at market prices K* may be 0 under every valuation, which would leave H3 undecided. Without and with PME2 (a
+  step at 10 kWh). 10 years; 15 years as a sensitivity.
+- **Verdict** (C1, primary valuation against none, headline ageing, 10 years, without PME2, each PV sizing): at
+  every scanned price where the median K* without ageing is positive, count households whose K* moves down and up.
+  H3 is supported if more move down than up at every such price, reversed if more move up at every such price,
+  and not supported otherwise. Medians are reported beside. The other valuations, ageing models, PME2, 15 years and
+  C3b get the same count, reported but not used for the verdict.
+- **Also reported:** S(K), cycles, mean SoC and fade by capacity; NPV by capacity at 2 000 PLN/kWh with and without
+  PME2; the break-even price (the highest price at which some capacity has positive NPV) per valuation.
+- **Approximations:** the SoC path of the new battery is used for all ten years (a faded battery cycles deeper); a
+  faded battery keeps its power while the interpolated S uses the sweep's 0.5C; no residual value at the horizon;
+  installation and inverter costs are not split into a fixed part.
+
 ## C4: development protocol (fixed 2026-12-09, 20:29, before any C4 run)
 
 C4 = C3b (export floor 1.21 PLN/kWh, deposit values from C1's ledger) planned on quantile forecasts, as registered
