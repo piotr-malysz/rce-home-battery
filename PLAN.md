@@ -347,6 +347,26 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Spread compression (question 3), design (fixed 2026-12-10, 09:41, before any scenario run)
+
+Question 3 asks how sensitive the answers are to the RCE spread compressing as storage spreads. The registered
+scenarios scale the evening-minus-midday spread down by 25 % and 50 %.
+- **Scaled prices:** RCE' = daily mean + f x (RCE - daily mean), per local day, with f = 0.75 and 0.50. The daily mean
+  stays and every intra-day difference shrinks by the same share. On the test period f = 0.50 halves the median
+  daily max-minus-min (0.72 to 0.36 PLN/kWh), and the share of negative quarter-hours falls from 3.4 % to 0.6 %. The
+  import tariff is unchanged. Everything that sees prices sees the scaled series: C*'s foresight, C3b's known and
+  persisted prices, the deposit ledger.
+- **Runs:** the 25-household test sample, both PV sizings, median device. C0; C1 and C3b at 2.5, 5, 7.5 and 10 kWh
+  (0.5C); C* (headline wear) at 10 kWh. Baseline (f = 1): C1 and C3b from the H3 sweep (the same runs), C1 and C* at
+  10 kWh rerun. Fade paths over 15 years under the three Naumann combinations.
+- **Reported** (descriptive, as question 3 has no hypothesis): (a) at 10 kWh, median over households, the bill
+  saving of C1, C3b and C*; C3b - C1 and C* - C1 net of headline ageing (the net value of H1) with a 95 % interval
+  of the median from resampling households; the share of C*'s gain that C3b recovers. (b) The break-even price with
+  fade valued (H3's primary valuation), 10 years, without and with PME2, for C1 and C3b. (c) Whether any capacity
+  pays at 1 500-3 000 PLN/kWh.
+- **Deviation, for compute:** capacities only up to 10 kWh. The baseline break-even is recomputed on the same four
+  capacities, so the scenarios compare like with like.
+
 ## H3: capacity sweep, design (fixed 2026-12-10, 06:07, before any sweep run)
 
 H3 as registered: the NPV-optimal capacity with ageing priced is smaller than without (question 2: which capacity

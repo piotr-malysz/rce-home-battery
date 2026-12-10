@@ -1207,3 +1207,114 @@ def write_h3(res: dict, out_dir: Path) -> None:
     res["paths"].drop(columns="path").round(5).to_csv(out_dir / "ageing.csv", index=False)
     res["paths"].to_json(out_dir / "fade_paths.json", orient="records")
     (out_dir / "summary.md").write_text(summary_h3(res))
+
+
+# --- Question 3: compression of the RCE spread (PLAN.md, "Spread compression, design") -------------------------------
+
+SPREAD_FACTORS = (0.75, 0.50)  # the registered scenarios: spread scaled down by 25 % and 50 %
+SPREAD_CAPACITIES = (2.5, 5.0, 7.5, 10.0)
+
+
+def compress_spread(rce: pd.Series, factor: float) -> pd.Series:
+    """Scale every quarter-hour's deviation from its local day's mean price by ``factor``: the daily mean stays, every
+    intra-day difference (the evening-minus-midday spread among them) is multiplied by ``factor``."""
+    day = rce.index.tz_convert(TZ).normalize()
+    mean = rce.groupby(day).transform("mean")
+    return mean + factor * (rce - mean)
+
+
+def _cstar(d, battery, site, imp_p, lam_c1, tariff, rules, wear, month_of):
+    """C* as in stage 1: planned on lambda_m x max(RCE, 0) x 1.23 from C1's ledger, at most two plans, executed on the
+    median device."""
+    full_value = np.maximum(d["rce"], 0.0) * rules.correction_factor
+    lam_m = lam_c1
+    for _ in range(2):
+        plan_lam = lam_m
+        price = pd.Series(plan_lam.reindex(month_of).to_numpy(), index=d.index) * full_value
+        plan = perfect_foresight(d, battery, site, imp_p, price, wear_cost_per_kwh=wear)
+        sc = _score(d, execute(d, plan, battery, site, DEVICES[EVAL_DEVICE]), tariff, rules)
+        lam_m = sc["_lambda_by_month"].fillna(1.0)
+        if np.allclose(lam_m.to_numpy(), plan_lam.reindex(lam_m.index).to_numpy()):
+            break
+    return execute(d, plan, battery, site, DEVICES[EVAL_DEVICE])
+
+
+def run_household_spread(name: str, df: pd.DataFrame, pv_forecast, factor: float, capacities, with_c3b: bool,
+                         cfg: Config = Config()):
+    """One household with the RCE spread scaled by ``factor``, median device, both PV sizings: C0; C1 (and C3b) at
+    each of ``capacities`` (0.5C); C* (headline wear) at 10 kWh. Fade paths under the three Naumann combinations."""
+    from .mpc import c3_mpc
+
+    df = df.assign(rce=compress_spread(df["rce"], factor)) if factor != 1.0 else df
+    annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
+    tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
+    rules = NetBillingRules()
+    imp_s = tariff.marginal_price(df.index)
+    imp_p = imp_s.to_numpy(float)
+    wear = cfg.wear_cost(HEADLINE)
+    floor = cfg.energy_price + cfg.distribution + wear
+    win = _window(df.index)
+    first = int(np.argmax(win))
+    dev = DEVICES[EVAL_DEVICE]
+    runs, paths = [], []
+    for sizing in cfg.pv_sizings:
+        kwp = round(sizing * annual_mwh, 1)
+        d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
+        site = Site(export_cap_kw=kwp)
+        base = {"household": name, "pv_sizing": sizing, "spread_factor": factor, "annual_mwh": annual_mwh,
+                "pv_kwp": kwp}
+        c0 = _score(d, no_battery(d, site), tariff, rules)
+        c0.pop("_lambda_by_month")
+        runs.append({**base, "controller": "C0", "capacity_kwh": 0.0, **c0, "saving_pln": 0.0})
+        for cap in capacities:
+            battery = Battery(capacity_kwh=cap, power_kw=H3_C_RATE * cap, soc_min=cfg.soc_min,
+                              soc_initial=cfg.soc_min)
+            flows = {"C1": greedy(d, battery, site, dev)}
+            sc = _score(d, flows["C1"], tariff, rules)
+            lam_c1 = sc.pop("_lambda_by_month").fillna(1.0)
+            scores = {"C1": sc}
+            if with_c3b:
+                flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, export_floor=floor)
+            if cap == 10.0:
+                flows["Cstar_head"] = _cstar(d, battery, site, imp_s, lam_c1, tariff, rules, wear, d.index.month)
+            for label in flows:
+                if label != "C1":
+                    scores[label] = _score(d, flows[label], tariff, rules)
+                    scores[label].pop("_lambda_by_month")
+                runs.append({**base, "controller": label, "capacity_kwh": cap, **scores[label],
+                             "saving_pln": c0["cost_pln"] - scores[label]["cost_pln"]})
+                soc0 = float(flows[label]["soc"].iloc[first - 1]) / cap
+                paths.extend({**base, "controller": label, "capacity_kwh": cap, **r}
+                             for r in _fade_paths(flows[label], win, cap, soc0, NAUMANN_COMBOS))
+    return runs, paths
+
+
+def _job_spread(args):
+    return args[0], args[2], run_household_spread(*args)
+
+
+def run_spread(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[str, float, tuple, bool]], cache: Path,
+               cfg: Config = Config(), workers: int = 2) -> dict:
+    """Jobs (household, factor, capacities, with C3b), cached one pickle each as in ``run_h3``."""
+    import pickle
+    import sys
+    from concurrent.futures import as_completed
+
+    cache.mkdir(parents=True, exist_ok=True)
+
+    def path_of(name, factor):
+        return cache / f"{name}_{factor:.2f}.pkl"
+
+    todo = [(n, inputs[n], pv_forecast, f, caps, c3, cfg) for n, f, caps, c3 in jobs if not path_of(n, f).exists()]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_job_spread, j) for j in todo]
+        for k, fut in enumerate(as_completed(futures), 1):
+            name, factor, out = fut.result()
+            path_of(name, factor).write_bytes(pickle.dumps(out))
+            print(f"spread {k}/{len(todo)} {name} {factor}", file=sys.stderr, flush=True)
+    runs, paths = [], []
+    for n, f, _, _ in jobs:
+        r, p = pickle.loads(path_of(n, f).read_bytes())
+        runs.extend(r)
+        paths.extend(p)
+    return {"runs": pd.DataFrame(runs), "paths": pd.DataFrame(paths), "config": cfg}
