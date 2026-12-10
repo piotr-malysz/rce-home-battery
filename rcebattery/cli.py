@@ -3,7 +3,7 @@
 ``rcebat demo``        controllers on a synthetic fortnight (no downloads);
 ``rcebat fieldcheck``  ageing model against field benchmarks (needs the HTW zip; fetches PVGIS).
 ``rcebat backtest``    stage 1 backtest on quarter-hour RCE (needs the HTW zip; fetches PSE and Open-Meteo).
-``rcebat backtest2``, ``c3b``, ``c4``  stage 2 and the revised controllers, scored once on the test sample.
+``rcebat backtest2``, ``c3b``, ``c4``, ``c5``  stage 2 and the revised controllers, scored once on the test sample.
 ``rcebat h3``          capacity sweep 0-20 kWh (C1 on all households, C3b on the test sample) and the H3 test.
 ``rcebat spread``      question 3: the RCE spread scaled down by 25 and 50 %, on the test sample.
 ``rcebat tariffs``     G12 and dynamic import tariffs (2026 rates) on the test sample.
@@ -112,6 +112,14 @@ def main(argv: list[str] | None = None) -> None:
     b4.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
     b4.add_argument("--dev", type=Path, default=Path("results/c4_dev"))
     b4.add_argument("--out", type=Path, default=Path("results/c4_test"))
+    b5 = sub.add_parser("c5", help="C5 (calendar ageing priced) and C1d (delayed charging), scored once; H6")
+    b5.add_argument("--htw-zip", type=Path, required=True)
+    b5.add_argument("--options", required=True, help='JSON, e.g. {"calendar_scale": 1.0}')
+    b5.add_argument("--workers", type=int, default=2)
+    b5.add_argument("--stage1", type=Path, default=Path("results/backtest_stage1"))
+    b5.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
+    b5.add_argument("--dev", type=Path, default=Path("results/c5_dev"))
+    b5.add_argument("--out", type=Path, default=Path("results/c5_test"))
     h3 = sub.add_parser("h3", help="capacity sweep 0-20 kWh: C1 on all households, C3b on the test sample; H3")
     h3.add_argument("--htw-zip", type=Path, required=True)
     h3.add_argument("--workers", type=int, default=2)
@@ -229,6 +237,27 @@ def main(argv: list[str] | None = None) -> None:
             res["sample"] = sample
             evaluate.write_h3(res, args.out)
             print((args.out / "summary.md").read_text())
+    elif args.cmd == "c5":
+        import json
+
+        import pandas as pd
+
+        from . import evaluate
+        from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
+        from .mpc import PvForecaster, previous_runs
+
+        prices = rce(*evaluate.PERIOD)
+        weather = open_meteo_tilted(evaluate.LAT, evaluate.LON, *evaluate.PERIOD)
+        pv = hold_steps(pv_from_weather(weather, scale=evaluate.PV_SCALE), prices.index)
+        fc = PvForecaster.build(previous_runs(CACHE / "open-meteo" / "prevruns_52.23_21.01_t35_az0.json"), pv,
+                                prices.index, evaluate.PV_SCALE)
+        sample = list(pd.read_csv(args.stage2 / "c3_sample.csv")["household"])
+        inputs = evaluate.build_inputs(htw_households(args.htw_zip)[sample], prices, pv)
+        res = evaluate.run_c5(inputs, fc, json.loads(args.options), sample, workers=args.workers)
+        stage1 = {k: pd.read_csv(args.stage1 / f"{k}.csv") for k in ("runs", "ageing")}
+        dev = (args.dev / "summary.md").read_text() if (args.dev / "summary.md").exists() else ""
+        evaluate.write_c5(res, stage1, args.out, "\n## Development run (results/c5_dev)\n\n" + dev)
+        print((args.out / "summary.md").read_text())
     elif args.cmd == "c4":
         import json
 
