@@ -214,6 +214,16 @@ def c2_rule(df: pd.DataFrame, battery: Battery, site: Site, device, export_value
     return pd.DataFrame(out, index=df.index, columns=[*FLOW_COLUMNS, "standby"])
 
 
+class DynamicImport:
+    """Import price a dynamic tariff implies for a price guess: distribution + VAT x (price + adder). Picklable."""
+
+    def __init__(self, distribution: np.ndarray, adder: float, vat: float = 1.23):
+        self.distribution, self.adder, self.vat = np.asarray(distribution, dtype=float), adder, vat
+
+    def __call__(self, price: np.ndarray, steps: np.ndarray) -> np.ndarray:
+        return self.distribution[steps] + self.vat * (np.asarray(price, dtype=float) + self.adder)
+
+
 NOWCAST_STEPS = 8  # two hours of measured PV
 NOWCAST_FADE_STEPS = 16  # the correction fades out over four hours
 
@@ -222,8 +232,14 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
            lambda_by_month: pd.Series, wear_cost_per_kwh: float, pv_forecast: PvForecaster, kwp: float,
            replan_steps: int = 4, correction_factor: float = 1.23, terminal_value: float = 0.0,
            export_floor: float | None = None, nowcast: bool = False, pv_quantile: float | None = None,
-           load_quantile: float | None = None, scenarios: tuple | None = None) -> pd.DataFrame:
+           load_quantile: float | None = None, scenarios: tuple | None = None,
+           import_from_price=None) -> pd.DataFrame:
     """C3: re-plan every ``replan_steps`` with forecasts, run each plan on the device in modes (module docstring).
+
+    Tariff options: ``import_from_price`` (e.g. ``DynamicImport``) turns the plan's price guess into the import price
+    it plans with, for tariffs that follow the day-ahead price; ``export_floor="import"`` sets the floor of each step
+    to its planned import price plus ``wear_cost_per_kwh``; a site with ``allow_grid_charging`` executes the plan's
+    grid charging.
 
     Options (all off reproduces the registered C3): ``terminal_value`` credits energy left at the end of the horizon
     (PLN per kWh); ``export_floor`` allows battery export only in steps whose export value reaches it; ``nowcast``
@@ -276,14 +292,19 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             guess = prices_by_day[d0, slot[steps][unknown]]
             price[unknown] = np.where(np.isnan(guess), np.nanmean(prices_by_day[d0]), guess)
         export_value = lam[month[steps] - 1] * correction_factor * np.maximum(price, 0.0)
-        cap_exp = None if export_floor is None else np.where(export_value >= export_floor, np.inf, 0.0)
+        imp_plan = import_price[steps] if import_from_price is None else import_from_price(price, steps)
+        if isinstance(export_floor, str):  # "import": the step's import price plus wear
+            floor = imp_plan + wear_cost_per_kwh
+        else:
+            floor = export_floor
+        cap_exp = None if floor is None else np.where(export_value >= floor, np.inf, 0.0)
         e_now = min(max(e, battery.e_min), battery.e_max)
         plan = None
         if scenarios:
             pvs = [pv_f * pv_forecast.quantile_factor(t0, pq) for _, pq, _ in scenarios]
             loads = [load_q[lq][d0, slot[steps]] for _, _, lq in scenarios]
             try:
-                plans = _scenario_plan(pvs, loads, [w for w, _, _ in scenarios], import_price[steps], export_value,
+                plans = _scenario_plan(pvs, loads, [w for w, _, _ in scenarios], imp_plan, export_value,
                                        battery, site, e_now, wear_cost_per_kwh, terminal_value, cap_exp,
                                        min(replan_steps, len(steps)) - 1)
                 plan, pv_f, load_f = plans[main], pvs[main], loads[main]
@@ -294,7 +315,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
                 pv_f = pv_f * pv_forecast.quantile_factor(t0, pv_quantile)
             if load_quantile is not None:
                 load_f = load_q[load_quantile][d0, slot[steps]]
-            plan = _lp_window(pv_f, load_f, import_price[steps], export_value, battery, site, e_now,
+            plan = _lp_window(pv_f, load_f, imp_plan, export_value, battery, site, e_now,
                               wear_cost_per_kwh, terminal_value, cap_exp)
         planned_deficit = load_f - np.minimum(pv_f, load_f)
         for j in range(min(replan_steps, end - t0)):
@@ -305,6 +326,10 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             charge_ok = p[PV_CH] > 1e-6 or rce[t] <= 0.0 or p[SOC] > e + 1e-6
             ch = min(s, p_step, max(battery.e_max - e, 0.0) / device.eta_charge) if charge_ok else 0.0
             e += ch * device.eta_charge
+            grid_ch = 0.0
+            if site.allow_grid_charging and p[GRID_CH] > 1e-6:
+                grid_ch = max(min(p[GRID_CH], p_step - ch, max(battery.e_max - e, 0.0) / device.eta_charge), 0.0)
+                e += grid_ch * device.eta_charge
             cover = p[DIS_LOAD] > 1e-6 or planned_deficit[j] <= 1e-6
             reserve = battery.e_min + plan[j + 1:, DIS_EXP].sum() / battery.eta_discharge
             house = device.ac_to_deliver(min(d, p_step), max(e - reserve, 0.0)) if (cover and d > 0) else 0.0
@@ -316,8 +341,8 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             dis_exp = total - dis_load
             e -= device.discharge_dc_kwh(total)
             pv_exp = min(s - ch, max(cap_step - dis_exp, 0.0))
-            idle = ch <= 1e-12 and total <= 1e-12
-            out[t] = [pv_load, ch, pv_exp, s - ch - pv_exp, dis_load, dis_exp, d - dis_load, 0.0, e,
+            idle = ch + grid_ch <= 1e-12 and total <= 1e-12
+            out[t] = [pv_load, ch, pv_exp, s - ch - pv_exp, dis_load, dis_exp, d - dis_load, grid_ch, e,
                       standby if idle else 0.0]
     flows = pd.DataFrame(out, index=df.index, columns=[*FLOW_COLUMNS, "standby"])
     flows.attrs["scenario_fallbacks"] = fallbacks

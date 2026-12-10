@@ -40,7 +40,7 @@ class ImportTariff:
     """
 
     energy_price: float | pd.Series
-    distribution_variable: float
+    distribution_variable: float | pd.Series
     fixed_monthly: float = 0.0
 
     def energy_price_series(self, index: pd.Index) -> pd.Series:
@@ -48,9 +48,57 @@ class ImportTariff:
             return self.energy_price.reindex(index)
         return pd.Series(float(self.energy_price), index=index)
 
+    def distribution_series(self, index: pd.Index) -> pd.Series:
+        if isinstance(self.distribution_variable, pd.Series):
+            return self.distribution_variable.reindex(index)
+        return pd.Series(float(self.distribution_variable), index=index)
+
+    @property
+    def varies(self) -> bool:
+        return isinstance(self.energy_price, pd.Series) or isinstance(self.distribution_variable, pd.Series)
+
     def marginal_price(self, index: pd.Index) -> pd.Series:
         """Full cost of one more kWh imported (energy plus variable distribution)."""
-        return self.energy_price_series(index) + self.distribution_variable
+        return self.energy_price_series(index) + self.distribution_series(index)
+
+
+# --- 2026 tariffs (PLAN.md, "Import tariffs G12 and dynamic, design"); gross PLN/kWh ---------------------------------
+
+VAT = 1.23
+G11_ENERGY, G11_DISTRIBUTION = 0.62, 0.40
+G12_ENERGY = (0.7027, 0.4665)  # day, night: mean of the 2026 URE tariffs of PGE Obrot, Tauron, Enea, Energa Obrot
+G12_DISTRIBUTION = (0.4476, 0.1425)  # day, night: mean network rate of five operators + quality, RES, cogeneration
+G12_CHEAP_HOURS = frozenset({22, 23, 0, 1, 2, 3, 4, 5, 13, 14})  # local clock hours of the night zone
+DYNAMIC_ADDER = 0.005 + 0.082  # excise + seller component, net PLN/kWh (Enea "Ceny Dynamiczne MAX", 2026)
+
+
+def g12_cheap(index: pd.DatetimeIndex, tz: str = "Europe/Warsaw") -> np.ndarray:
+    return np.isin(index.tz_convert(tz).hour, list(G12_CHEAP_HOURS))
+
+
+def tariff_g11() -> ImportTariff:
+    return ImportTariff(energy_price=G11_ENERGY, distribution_variable=G11_DISTRIBUTION)
+
+
+def tariff_g12(index: pd.DatetimeIndex) -> ImportTariff:
+    cheap = g12_cheap(index)
+    return ImportTariff(energy_price=pd.Series(np.where(cheap, G12_ENERGY[1], G12_ENERGY[0]), index=index),
+                        distribution_variable=pd.Series(np.where(cheap, G12_DISTRIBUTION[1], G12_DISTRIBUTION[0]),
+                                                        index=index))
+
+
+def day_ahead_hourly(rce: pd.Series) -> pd.Series:
+    """Hourly day-ahead price on the quarter-hour index: the mean of each clock hour's quarter-hour RCE."""
+    hour = rce.index.tz_convert("UTC").floor("h")
+    return rce.groupby(hour).transform("mean")
+
+
+def tariff_dynamic(rce: pd.Series) -> ImportTariff:
+    """Energy at (day-ahead price + excise + seller component) x VAT, negative prices passed through; G12
+    distribution."""
+    g12 = tariff_g12(rce.index)
+    return ImportTariff(energy_price=VAT * (day_ahead_hourly(rce) + DYNAMIC_ADDER),
+                        distribution_variable=g12.distribution_variable)
 
 
 def export_value(rce_pln_per_kwh: pd.Series, export_kwh: pd.Series, factor: float = 1.0) -> pd.Series:
@@ -73,7 +121,7 @@ def settle(
     local = idx.tz_localize(None) if idx.tz is not None else idx
     month = local.to_period("M")
     energy_cost = (tariff.energy_price_series(idx) * flows["import_kwh"]).groupby(month).sum()
-    dist_cost = (tariff.distribution_variable * flows["import_kwh"]).groupby(month).sum()
+    dist_cost = (tariff.distribution_series(idx) * flows["import_kwh"]).groupby(month).sum()
     base_value = export_value(rce.reindex(idx), flows["export_kwh"]).groupby(month).sum()
     credit = base_value * rules.correction_factor
     refund_base = credit if rules.refund_base_includes_factor else base_value

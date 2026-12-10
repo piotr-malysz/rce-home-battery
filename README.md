@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); capacity sweep 0-20 kWh (H3); spread compression (question 3).** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -11,7 +11,7 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 
 | module | content | tested |
 |---|---|---|
-| `tariffs.py` | net-billing deposit: RCE x 1.23, zero for negative RCE, 12-month FIFO expiry, refund cap; energy vs distribution charges; deposit shadow price | yes |
+| `tariffs.py` | net-billing deposit: RCE x 1.23, zero for negative RCE, 12-month FIFO expiry, refund cap; energy vs distribution charges; deposit shadow price; 2026 G11, G12 and dynamic import tariffs | yes |
 | `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule; PV and battery serve the house first | yes |
 | `plant.py` | the installation the controllers run on: part-load discharge losses (Schmidt-Sauer form) and standby, three device archetypes from the HTW Stromspeicher-Inspektion 2026; executes any controller's setpoints | yes |
 | `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh for the optimiser; a quick rainflow-and-Miner model for tests | yes |
@@ -82,7 +82,15 @@ about 350 to about 140 PLN a year (10 kWh, PV 1.0), roughly in proportion, and w
 ageing rather than the bill. The price at which a battery pays falls from about 1 070 to about 510 PLN/kWh, below
 plain self-consumption's. No capacity pays at market prices in any scenario. See results/spread/summary.md.
 
-Next: 2026 distribution tariffs (G12 and dynamic tariffs), replacement cost scenarios, the walk-forward backtest.
+## Import tariffs, in short
+
+With 2026 rates, a PV household without a battery pays least on G12 (all 25 households; about 230-310 PLN a year
+less than G11), because it buys mostly in the evening and at night. The dynamic tariff is the dearest, since its
+imports fall in high-price hours and the regulated tariff is set below the market. With a battery, the best option
+is G12 with grid charging at the night rate, but it still loses about 230 PLN a year once ageing is priced (PV 1.0).
+10 kWh breaks even at about 630 PLN/kWh, or 900 with PME2. See results/tariffs/summary.md.
+
+Next: replacement cost scenarios, G12 zone layouts per operator, the walk-forward backtest.
 
 ## Usage
 
@@ -98,6 +106,7 @@ PYTHONPATH=. python analysis/c4_dev.py 2           # C4 variants on the developm
 rcebat c4 --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.2079, "pv_quantile": 0.25, "load_quantile": 0.75}'   # C4, H1 and H2, about 50 minutes
 rcebat h3 --htw-zip path/to/csv_1min.zip   # capacity sweep and H3, about 3 h on two cores (resumes from data/cache_h3)
 rcebat spread --htw-zip path/to/csv_1min.zip   # question 3: spread scaled to 75 and 50 %, about 3 h (resumes from data/cache_spread)
+rcebat tariffs --htw-zip path/to/csv_1min.zip  # G12 and dynamic import tariffs, about 1.5 h (resumes from data/cache_tariffs)
 pytest
 ruff check .
 ```

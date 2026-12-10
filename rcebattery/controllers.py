@@ -241,8 +241,10 @@ def perfect_foresight(
     export_price: pd.Series,
     wear_cost_per_kwh: float = 0.0,
     lookahead_days: int = 1,
+    battery_export: bool = True,
 ) -> pd.DataFrame:
-    """C*: linear programme with known prices, PV and load.
+    """C*: linear programme with known prices, PV and load (``battery_export=False`` forbids exporting from the
+    battery, e.g. when it may charge from the grid).
 
     Solved day by day over the day plus ``lookahead_days``; only the first day is kept. ``export_price`` is the
     marginal value of a kWh fed in, normally max(RCE, 0) x 1.23, which treats the deposit as fully usable.
@@ -273,6 +275,7 @@ def perfect_foresight(
             site,
             e0,
             wear_cost_per_kwh,
+            dis_exp_max=None if battery_export else np.zeros(int(mask.sum())),
         )[:keep]
         parts.append(x)
         e0 = float(x[-1, -1])

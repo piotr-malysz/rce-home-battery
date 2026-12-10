@@ -347,7 +347,7 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
-## Import tariffs G12 and dynamic, design (fixed 2026-12-10, 13:05, before any tariff run)
+## Import tariffs G12 and dynamic, design (fixed 2026-12-10, 12:58, before any tariff run)
 
 The registered import tariffs: (a) fixed seller price with G11 distribution, the main run so far; (b) a dynamic
 seller price on the day-ahead market with G12 distribution. Added here: (c) fixed two-zone G12, the tariff most
@@ -385,6 +385,37 @@ the energy price), means over the sellers and operators. G11 is built the same w
     controller under each tariff, against the cheapest no-battery tariff;
   - battery export, grid charging and cycles.
   Descriptive; no hypothesis was registered on tariffs.
+
+## Import tariffs: result (2026-12-10, 14:26)
+
+results/tariffs/ (`rcebat tariffs`, about 85 minutes on two cores). The G11 rows reproduce the earlier runs (C1 739,
+C3b 982, C* 1 081 PLN/yr at PV 1.0). Medians over 25 households, PLN/yr, PV 1.0 [1.5]:
+
+| | G11 | G12 | dynamic |
+|---|---|---|---|
+| bill without a battery | 1 444 [958] | 1 218 [647] | 2 185 [1 022] |
+| best causal controller, gain vs the cheapest no-battery tariff | C3b 709 [466] | C3b-g 921 [729] | C3b-g 688 [692] |
+| same, net of headline ageing | -428 [-688] | -227 [-469] | -562 [-623] |
+| break-even of 10 kWh, PLN/kWh (with PME2) | 490 (700) [320 (450)] | 630 (900) [490 (710)] | 470 (670) [470 (670)] |
+
+- **Without a battery, G12 is the cheapest tariff for all 25 households at both sizings.** It saves 226 [311] PLN/yr
+  against G11. A PV household imports mostly in the evening and at night, and from 22:00 the night rate (0.609)
+  applies. The dynamic tariff is the dearest: imports fall in hours when the day-ahead price is high. In two households
+  checked, the import-weighted price was 0.67-0.69 PLN/kWh against a mean of 0.57 over the year, while the 2026
+  regulated tariff charges 0.50 net. It also
+  has to beat a regulated price set below the market.
+- **With a battery the best choice is G12 with grid charging (C3b-g)** for 24 of 25 households at PV 1.0 and all at
+  PV 1.5. It charges about 870 [615] kWh a year from the grid at the night rate and serves the day zone. That beats
+  C3b's battery exports under G12 for 60 % [100 %] of households. The best option still loses 227 [469] PLN/yr once
+  ageing is counted, and 10 kWh breaks even at 630 PLN/kWh (900 with PME2), well below 1 500-3 000.
+- **On the dynamic tariff the battery saves most against its own tariff** (C3b-g 1 697 PLN/yr at PV 1.0), because the
+  tariff without a battery is so dear. Against the household's cheapest option it adds less than under G12. C3b's
+  export floor (the step's import price plus wear) forbids battery export under this tariff, as the import price
+  always exceeds the export value. C*, which has no such floor, exports 900 kWh.
+- **Measured against G11 as the status quo,** part of what a battery seems to earn is the tariff switch, which a
+  household can make for free.
+- Caveats: the day-ahead price is taken as RCE (not checked against TGE); one zone layout (PGE moves the afternoon
+  hours in summer); fixed charges, including the dynamic seller's trading fee, left out; German load profiles.
 
 ## Spread compression (question 3), design (fixed 2026-12-10, 09:41, before any scenario run)
 
