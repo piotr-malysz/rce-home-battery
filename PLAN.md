@@ -365,6 +365,21 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## C5: development result and choice (2026-12-10, 17:41, before the test run)
+
+results/c5_dev/ (`analysis/c5_dev.py`). Median over the 10 development households, net of headline ageing, gain over
+C1 in PLN/yr (share of C*'s gain): C* +415; D0 (C3b) +308 (85 %); D1 +318 (88 %); D1h +315 (87 %); D2 +322 (82 %);
+C1d +176 (43 %).
+- **Choice by the registered rule: C5 = D1**, C3b with the calendar cost as derived. D2 had the highest median gain,
+  but D1 is within 10 PLN/yr of it with fewer options.
+- Against D0, household by household: D1 +12 (range +9 to +13, every household better off), D1h +9, D2 +35 but
+  -59 for one household and worse for two of ten. D1 lowers the mean SoC from 0.35 to 0.32 and the ageing cost by
+  28 PLN/yr, and gives up 17 PLN/yr on the bill.
+- **The prior expectation for C1d was wrong.** It beats C1 by 176 PLN/yr (+62 to +265, every household): 74 on the
+  bill and 107 on ageing. Delaying charging exports the morning PV, when RCE is still higher, and stores the midday
+  PV, when it is lowest; it does not mainly store the afternoon PV as expected. It stays 156 PLN/yr behind C3b,
+  which also sells from the battery in the evening.
+
 ## C5: priced calendar ageing and delayed charging, design (fixed 2026-12-10, 17:07, before any C5 run)
 
 Why: calendar ageing is about three quarters of C3b's fade, but the LP prices only cycle wear
