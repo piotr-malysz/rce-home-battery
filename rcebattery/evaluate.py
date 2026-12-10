@@ -1038,6 +1038,118 @@ def write_c5(res: dict, stage1: dict, out_dir: Path, dev_table: str = "") -> Non
     (out_dir / "summary.md").write_text(summary_c5(res, stage1, dev_table))
 
 
+# --- C1d across capacity, tariffs and cost (PLAN.md, "C1d across capacity, tariffs and cost, design") ----------------
+
+def summary_c1d_sweep(h3: dict, sample: list[str], cfg: Config = Config()) -> tuple[str, pd.DataFrame]:
+    """Break-even prices, best capacity and value by capacity for C1d against C1 (all households) and C3b (test
+    sample), from H3 sweeps that include C1d. Returns the markdown and the per-household break-even table."""
+    runs, paths = h3["runs"], h3["paths"]
+    terms = h3_terms(runs, paths, cfg, horizons=(YEARS,), valuations=("valued", "proportional"))
+    tab = NpvTable(terms)
+    be = pd.concat([tab.break_even(s) for s in (False, True)], ignore_index=True)
+    head = (be["model"] == HEADLINE[0]) & (be["scenario"] == HEADLINE[1])
+    rows = []
+    for z in cfg.pv_sizings:
+        for ctrl, who in (("C1", "all"), ("C1d", "all"), ("C1", "sample"), ("C1d", "sample"), ("C3b", "sample")):
+            f = be[head & (be["controller"] == ctrl) & (be["pv_sizing"] == z)]
+            if who == "sample":
+                f = f[f["household"].isin(sample)]
+            if f.empty:
+                continue
+            row = {"PV": f"{z:g}", "controller": ctrl, "households": f["household"].nunique()}
+            for val in ("valued", "proportional"):
+                for pme2 in (False, True):
+                    g = f[(f["valuation"] == val) & (f["pme2"] == pme2)]
+                    row[f"{val}{' +PME2' if pme2 else ''}"] = f"{g['break_even'].median():,.0f}"
+            rows.append(row)
+    # break-even under every ageing combination, fade valued, no subsidy, all households
+    mrows = []
+    for (m, sc), g in be[(be["valuation"] == "valued") & ~be["pme2"]
+                         & be["controller"].isin(["C1", "C1d"])].groupby(["model", "scenario"]):
+        row = {"model": m, "scenario": sc}
+        for z in cfg.pv_sizings:
+            piv = g[g["pv_sizing"] == z].pivot_table(index="household", columns="controller", values="break_even")
+            d = piv["C1d"] - piv["C1"]
+            row[f"PV {z:g}: C1"] = f"{piv['C1'].median():,.0f}"
+            row[f"PV {z:g}: C1d"] = f"{piv['C1d'].median():,.0f}"
+            row[f"PV {z:g}: C1d higher for"] = f"{(d > 0).mean():.0%}"
+        mrows.append(row)
+    # best capacity at market prices
+    krows = []
+    for price in (1500.0, 3000.0):
+        for pme2 in (False, True):
+            o = tab.optimum(price, pme2)
+            o = o[(o["model"] == HEADLINE[0]) & (o["scenario"] == HEADLINE[1]) & (o["controller"] == "C1d")]
+            for val in ("valued", "proportional"):
+                g = o[o["valuation"] == val]
+                krows.append({"price, PLN/kWh": f"{price:,.0f}", "PME2": "yes" if pme2 else "no", "valuation": val,
+                              "households with K* > 0": f"{(g['k_opt'] > 0).mean():.0%}",
+                              "median NPV at K*": f"{g['npv_opt'].median():,.0f}"})
+    # saving and net value by capacity, headline ageing, all households
+    ph = paths[(paths["model"] == HEADLINE[0]) & (paths["scenario"] == HEADLINE[1])]
+    keys = ["household", "pv_sizing", "controller", "capacity_kwh"]
+    m = runs.merge(ph[keys + ["fade_pp_per_year", "mean_soc", "efc_per_year"]], on=keys)
+    m = m[m["controller"].isin(["C1", "C1d"])]
+    m["net_pln"] = m["saving_pln"] - (m["capacity_kwh"] * cfg.replacement_cost_per_kwh * m["fade_pp_per_year"]
+                                      / 100.0 / cfg.end_of_life_fade)
+    crows = []
+    for z in cfg.pv_sizings:
+        for cap in H3_CAPACITIES:
+            g = m[(m["pv_sizing"] == z) & (m["capacity_kwh"] == cap)]
+            p_s = g.pivot_table(index="household", columns="controller", values="saving_pln")
+            p_n = g.pivot_table(index="household", columns="controller", values="net_pln")
+            soc = g.groupby("controller")["mean_soc"].median()
+            crows.append({"PV": f"{z:g}", "kWh": f"{cap:g}", "saving C1": f"{p_s['C1'].median():,.0f}",
+                          "saving C1d": f"{p_s['C1d'].median():,.0f}",
+                          "net gain C1d - C1": f"{(p_n['C1d'] - p_n['C1']).median():,.0f}",
+                          "better off": f"{(p_n['C1d'] > p_n['C1']).mean():.0%}",
+                          "mean SoC C1 / C1d": f"{soc['C1']:.2f} / {soc['C1d']:.2f}"})
+    md = f"""## Capacity sweep, G11 (H3 design, C1d added)
+
+Median break-even battery price (PLN/kWh, the highest price at which some capacity has positive NPV), headline
+ageing, {YEARS} years, capex proportional to capacity as in H3. "all" = {runs.loc[runs['controller'] == 'C1d',
+'household'].nunique()} households, "sample" = the {len(sample)} of the test sample.
+
+{_md(pd.DataFrame(rows))}
+Break-even under each ageing combination (fade valued, no subsidy, all households, median PLN/kWh):
+
+{_md(pd.DataFrame(mrows))}
+Best capacity for C1d at market prices (headline ageing):
+
+{_md(pd.DataFrame(krows))}
+Saving and net gain by capacity, C1d against C1 (median over all households, PLN/yr; net = saving less the yearly
+ageing cost, headline):
+
+{_md(pd.DataFrame(crows))}"""
+    return md, be[head]
+
+
+def write_c1d(h3: dict, tariff_res: dict, low_wear: dict, sample: list[str], out_dir: Path,
+              cfg: Config = Config()) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sweep, be = summary_c1d_sweep(h3, sample, cfg)
+    be.round(1).to_csv(out_dir / "break_even.csv", index=False)
+    tar = summary_tariffs(tariff_res, cfg, causal=("C1", "C1d", "C3b", "C3b-g"),
+                          order=("C0", "C1", "C1d", "C3b", "C3b-g", "Cstar_head", "Cstar-g"))
+    tar = tar.replace("# Import tariffs: G11, G12 and dynamic (2026 rates)", "## Import tariffs with C1d", 1)
+    tar = tar.replace("\n## PV ", "\n### PV ")
+    cost = summary_costs(h3, tariff_res, low_wear, cfg, sweep_controllers=("C1", "C1d", "C3b"),
+                         extra=(("G11", "C1d"), ("G12", "C1d")))
+    cost = cost.replace("# Cost scenarios", "## Cost scenarios with C1d", 1).replace("\n## ", "\n### ")
+    (out_dir / "summary.md").write_text(f"""# C1d across capacity, tariffs and cost
+
+Design registered in PLAN.md ("C1d across capacity, tariffs and cost, design") before the runs. C1d = C1 with
+forecast-based delayed charging (safety 0.8), as tested in results/c5_test. Test period {REPORT[0]} to {REPORT[1]},
+median device. Earlier results are unchanged; C1, C3b, C3b-g and C* below come from their own runs.
+
+{sweep}
+
+{tar}
+
+{cost}
+""")
+
+
 # --- H3: capacity sweep (PLAN.md, "H3: capacity sweep, design") ------------------------------------------------------
 
 H3_CAPACITIES = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 20.0)
@@ -1070,9 +1182,9 @@ def _fade_paths(flows: pd.DataFrame, win: np.ndarray, cap: float, soc_start: flo
 
 def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, cfg: Config = Config()):
     """One household at every capacity of ``H3_CAPACITIES`` and both PV sizings, median device: C0 and C1, plus C3b
-    when ``controller`` is "C3b" (deposit values from C1's ledger at the same capacity). Returns runs and fade paths of
-    ``controller``."""
-    from .mpc import c3_mpc
+    when ``controller`` is "C3b" (deposit values from C1's ledger at the same capacity) or C1d when it is "C1d".
+    Returns runs and fade paths of ``controller``."""
+    from .mpc import c1_delayed, c3_mpc
 
     annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
     tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
@@ -1083,7 +1195,7 @@ def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, 
     win = _window(df.index)
     first = int(np.argmax(win))
     dev = DEVICES[EVAL_DEVICE]
-    combos = ALL_COMBOS if controller == "C1" else NAUMANN_COMBOS
+    combos = ALL_COMBOS if controller in ("C1", "C1d") else NAUMANN_COMBOS
     runs, paths = [], []
     for sizing in cfg.pv_sizings:
         kwp = round(sizing * annual_mwh, 1)
@@ -1105,6 +1217,10 @@ def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, 
                                       export_floor=floor)
                 scores["C3b"] = _score(d, flows["C3b"], tariff, rules)
                 scores["C3b"].pop("_lambda_by_month")
+            if controller == "C1d":
+                flows["C1d"] = c1_delayed(d, battery, site, dev, pv_forecast, kwp)
+                scores["C1d"] = _score(d, flows["C1d"], tariff, rules)
+                scores["C1d"].pop("_lambda_by_month")
             for label, sc in scores.items():
                 runs.append({**base, "controller": label, "capacity_kwh": cap, **sc,
                              "saving_pln": c0["cost_pln"] - sc["cost_pln"]})
@@ -1178,7 +1294,8 @@ def npv_terms(saving: dict[float, float], path: np.ndarray, cap: float, valuatio
     return a, b
 
 
-def h3_terms(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config = Config(), horizons=(YEARS, H3_YEARS)):
+def h3_terms(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config = Config(), horizons=(YEARS, H3_YEARS),
+             valuations=VALUATIONS):
     """A and B of ``npv_terms`` for every household, sizing, controller, ageing combination, capacity, valuation and
     horizon."""
     rows = []
@@ -1188,7 +1305,7 @@ def h3_terms(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config = Config(), ho
                               r[r["controller"] == ctrl].set_index("capacity_kwh")["saving_pln"].items()}}
         for _, q in p.iterrows():
             path = np.asarray(q["path"], dtype=float)
-            for val in VALUATIONS:
+            for val in valuations:
                 for years in horizons:
                     a, b = npv_terms(saving, path, float(q["capacity_kwh"]), val, years, cfg)
                     rows.append({"household": hh, "pv_sizing": z, "controller": ctrl, "model": q["model"],
@@ -1596,8 +1713,9 @@ def run_household_tariff(name: str, df: pd.DataFrame, pv_forecast, tariff_name: 
                          wear: float | None = None, only: tuple | None = None):
     """One household under one import tariff, 10 kWh / 5 kW, median device, both PV sizings: C0, C1, C3b, C3b-g (grid
     charging, no battery export), C* and C*-g. Fade paths under the Naumann combinations. ``wear`` overrides the
-    headline wear cost the planners use; ``only`` limits the controllers run besides C0 and C1."""
-    from .mpc import DynamicImport, c3_mpc
+    headline wear cost the planners use; ``only`` limits the controllers run besides C0 and C1 (it may also name
+    "C1d", which is not run otherwise)."""
+    from .mpc import DynamicImport, c1_delayed, c3_mpc
     from .tariffs import DYNAMIC_ADDER, VAT
 
     tariff = make_tariff(tariff_name, df["rce"])
@@ -1634,6 +1752,8 @@ def run_household_tariff(name: str, df: pd.DataFrame, pv_forecast, tariff_name: 
         if "C3b-g" in wanted:
             flows["C3b-g"] = c3_mpc(d, battery, site_g, dev, imp_p, lam_c1, wear, pv_forecast, kwp,
                                     export_floor=np.inf, import_from_price=dyn)
+        if "C1d" in wanted:
+            flows["C1d"] = c1_delayed(d, battery, site, dev, pv_forecast, kwp)
         for label, s_, exp in (("Cstar_head", site, True), ("Cstar-g", site_g, False)):
             if label in wanted:
                 flows[label] = _cstar_tariff(d, battery, s_, imp_s, lam_c1, tariff, rules, wear, exp)
@@ -1704,17 +1824,18 @@ CAUSAL = ("C1", "C3b", "C3b-g")
 
 
 def _tariff_frames(res: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """All runs and fade paths at 10 kWh with a ``tariff`` column; G11 from the H3 sweep and the spread baseline."""
+    """All runs and fade paths at 10 kWh with a ``tariff`` column; G11 from the H3 sweep (C3b, and C1d when loaded)
+    and the spread baseline."""
     sample = res["sample"]
     h3, sp = res["h3"], res["spread"]
     keep = sp["runs"]["household"].isin(sample) & (sp["runs"]["spread_factor"] == 1.0)
     g11_runs = pd.concat([
         sp["runs"][keep & sp["runs"]["controller"].isin(["C0", "C1", "Cstar_head"])],
-        h3["runs"][h3["runs"]["household"].isin(sample) & (h3["runs"]["controller"] == "C3b")
+        h3["runs"][h3["runs"]["household"].isin(sample) & h3["runs"]["controller"].isin(["C3b", "C1d"])
                    & (h3["runs"]["capacity_kwh"] == 10.0)]]).assign(tariff="G11")
     p_sp = sp["paths"][sp["paths"]["household"].isin(sample) & (sp["paths"]["spread_factor"] == 1.0)
                        & sp["paths"]["controller"].isin(["C1", "Cstar_head"])]
-    p_h3 = h3["paths"][h3["paths"]["household"].isin(sample) & (h3["paths"]["controller"] == "C3b")
+    p_h3 = h3["paths"][h3["paths"]["household"].isin(sample) & h3["paths"]["controller"].isin(["C3b", "C1d"])
                        & (h3["paths"]["capacity_kwh"] == 10.0)]
     g11_paths = pd.concat([p_sp, p_h3]).assign(tariff="G11")
     runs = pd.concat([g11_runs, res["runs"]], ignore_index=True)
@@ -1723,7 +1844,8 @@ def _tariff_frames(res: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     return runs.drop(columns=["spread_factor"], errors="ignore"), paths.drop(columns=["spread_factor"], errors="ignore")
 
 
-def summary_tariffs(res: dict, cfg: Config = Config()) -> str:
+def summary_tariffs(res: dict, cfg: Config = Config(), causal: tuple = CAUSAL,
+                    order: tuple = ("C0", "C1", "C3b", "C3b-g", "Cstar_head", "Cstar-g")) -> str:
     runs, paths = _tariff_frames(res)
     keys = ["household", "pv_sizing", "tariff", "controller"]
     m = runs.merge(paths[keys + ["fade_pp_per_year", "efc_per_year", "path"]], on=keys, how="left")
@@ -1735,7 +1857,6 @@ def summary_tariffs(res: dict, cfg: Config = Config()) -> str:
     m["gain_vs_best"] = m["best_c0"] - m["cost_pln"]
     m["net_vs_best"] = m["gain_vs_best"] - m["ageing_cost_pln"]
     tariffs = ["G11", *[t for t in TARIFFS if t in set(runs["tariff"])]]
-    order = ["C0", "C1", "C3b", "C3b-g", "Cstar_head", "Cstar-g"]
     out = ["""# Import tariffs: G11, G12 and dynamic (2026 rates)
 
 Design registered in PLAN.md ("Import tariffs G12 and dynamic, design") before the run. 25 households of the test
@@ -1763,7 +1884,7 @@ with the household's cheapest tariff without a battery, the battery's own value.
                              "battery export, kWh": f"{g['battery_export_kwh'].median():,.0f}",
                              "grid charging, kWh": f"{g['grid_charge_kwh'].fillna(0).median():,.0f}",
                              "cycles": f"{g['efc_per_year'].median():,.0f}" if c != "C0" else "-"})
-        caus = mz[mz["controller"].isin(CAUSAL)]
+        caus = mz[mz["controller"].isin(causal)]
         best = caus.loc[caus.groupby("household")["net_vs_best"].idxmax()]
         combo = (best["tariff"] + " " + best["controller"]).value_counts(normalize=True)
         # break-even of 10 kWh for each tariff's best causal controller (median household), fade proportional
@@ -1919,7 +2040,7 @@ def _best(terms: pd.DataFrame, fixed: float, per_kwh: float, pme2: bool) -> pd.D
     return t.groupby(["household", "pv_sizing"]).head(1)
 
 
-def _ten_kwh_options(tariff_res: dict, low_wear: dict) -> pd.DataFrame:
+def _ten_kwh_options(tariff_res: dict, low_wear: dict, extra: tuple = ()) -> pd.DataFrame:
     """10 kWh options on the test sample with their gain against the household's cheapest no-battery tariff and their
     headline fade path: C1 and C3b on G11, C3b-g on G12, and the low-wear reruns of C3b (G11) and C3b-g (G12)."""
     runs, paths = _tariff_frames(tariff_res)
@@ -1929,7 +2050,7 @@ def _ten_kwh_options(tariff_res: dict, low_wear: dict) -> pd.DataFrame:
     lw_paths = low_wear["paths"]
     lw_paths = lw_paths[(lw_paths["model"] == HEADLINE[0]) & (lw_paths["scenario"] == HEADLINE[1])]
     parts = []
-    for frame, pth, sel, tag in ((runs, paths, [("G11", "C1"), ("G11", "C3b"), ("G12", "C3b-g")], ""),
+    for frame, pth, sel, tag in ((runs, paths, [("G11", "C1"), ("G11", "C3b"), ("G12", "C3b-g"), *extra], ""),
                                  (low_wear["runs"], lw_paths, [("G11", "C3b"), ("G12", "C3b-g")], ", low wear")):
         m = frame.merge(pth[keys + ["path"]], on=keys)
         for t, c in sel:
@@ -1938,8 +2059,9 @@ def _ten_kwh_options(tariff_res: dict, low_wear: dict) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)[["household", "pv_sizing", "option", "gain", "path"]]
 
 
-def summary_costs(h3: dict, tariff_res: dict, low_wear: dict, cfg: Config = Config()) -> str:
-    ten = _ten_kwh_options(tariff_res, low_wear)
+def summary_costs(h3: dict, tariff_res: dict, low_wear: dict, cfg: Config = Config(),
+                  sweep_controllers: tuple = ("C1", "C3b"), extra: tuple = ()) -> str:
+    ten = _ten_kwh_options(tariff_res, low_wear, extra)
     out = ["""# Cost scenarios
 
 Design registered in PLAN.md ("Cost scenarios, design") before the run. Installed cost F + v K (gross PLN): low F 2 000,
@@ -1950,7 +2072,7 @@ Headline ageing. NPV medians over households (PLN); "pays" = share of households
     fin = FINANCE_VARIANTS["central"]
     # 1. Best capacity on the G11 sweeps, against no battery on G11 (fade valued)
     rows = []
-    for ctrl in ("C1", "C3b"):
+    for ctrl in sweep_controllers:
         terms = _sweep_terms(h3["runs"], h3["paths"], ctrl, fin)
         for name, (fx, v) in COST_SCENARIOS.items():
             for pme2 in (False, True):
