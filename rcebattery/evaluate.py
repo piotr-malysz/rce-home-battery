@@ -1150,6 +1150,129 @@ median device. Earlier results are unchanged; C1, C3b, C3b-g and C* below come f
 """)
 
 
+# --- G12 per operator (PLAN.md, "G12 per operator, design") ------------------------------------------------------------
+
+OPERATOR_ONLY = {"G11": ("C1d", "C3b"), "G12": ("C1d", "C3b-g")}
+LAYOUT_TESTS = ("G12@mean+pge", "G12@mean+winter")
+
+
+def operator_jobs(sample: list[str]) -> tuple[list, dict]:
+    from .tariffs import OPERATORS
+
+    names = [f"{g}@{op}" for op in OPERATORS for g in ("G11", "G12")]
+    return [(h, t) for t in names for h in sample], {t: OPERATOR_ONLY[t.split("@")[0]] for t in names}
+
+
+def _with_ageing(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config) -> pd.DataFrame:
+    keys = ["household", "pv_sizing", "tariff", "controller"]
+    p = paths[(paths["model"] == HEADLINE[0]) & (paths["scenario"] == HEADLINE[1])]
+    m = runs.merge(p[keys + ["fade_pp_per_year", "path"]], on=keys, how="left")
+    m["ageing_cost_pln"] = (cfg.battery_kwh * cfg.replacement_cost_per_kwh * m["fade_pp_per_year"].fillna(0.0)
+                            / 100.0 / cfg.end_of_life_fade)
+    return m
+
+
+def summary_operators(op_res: dict, layout_res: dict, base: dict, cfg: Config = Config()) -> str:
+    """Per-operator G11 and G12 (rates and zone layout), and the layout tests on mean rates."""
+    from .tariffs import OPERATORS
+
+    m = _with_ageing(op_res["runs"], op_res["paths"], cfg)
+    m["group"] = m["tariff"].str.split("@").str[0]
+    m["operator"] = m["tariff"].str.split("@").str[1]
+    out = ["""# G12 per operator
+
+Design registered in PLAN.md ("G12 per operator, design") before the runs. 25 households of the test sample, 10 kWh /
+5 kW, median device, headline ageing, local clock time. Each operator with its own 2026 rates and its seller's
+prices; G12 zones as the operator sets them (PGE: 15-17 instead of 13-15 from April to September). "vs cheapest" is
+against the household's cheaper tariff without a battery in the same area, G11 or G12.
+"""]
+    options = [("G11", "C1"), ("G11", "C1d"), ("G11", "C3b"), ("G12", "C1"), ("G12", "C1d"), ("G12", "C3b-g")]
+    for z in cfg.pv_sizings:
+        mz = m[m["pv_sizing"] == z]
+        nob, opt_rows, best_rows = [], [], []
+        for op in OPERATORS:
+            mo = mz[mz["operator"] == op]
+            c0 = mo[mo["controller"] == "C0"].pivot_table(index="household", columns="group", values="cost_pln")
+            d = c0["G11"] - c0["G12"]
+            nob.append({"operator": op, "G11 bill": f"{c0['G11'].median():,.0f}", "G12 bill": f"{c0['G12'].median():,.0f}",
+                        "G12 saves": f"{d.median():,.0f}", "G12 cheaper for": f"{(d > 0).mean():.0%}"})
+            best_c0 = c0.min(axis=1)
+            mo = mo.join(best_c0.rename("best_c0"), on="household")
+            mo = mo.assign(gain=mo["best_c0"] - mo["cost_pln"])
+            mo = mo.assign(net=mo["gain"] - mo["ageing_cost_pln"])
+            row = {"operator": op}
+            for g, c in options:
+                sel = mo[(mo["group"] == g) & (mo["controller"] == c)]
+                row[f"{c} {g}"] = f"{sel['net'].median():,.0f}"
+            opt_rows.append(row)
+            batt = mo[mo["controller"] != "C0"]
+            best = batt.loc[batt.groupby("household")["net"].idxmax()]
+            combo = (best["controller"] + " " + best["group"]).value_counts(normalize=True)
+            top = combo.index[0]
+            c_top, g_top = top.split(" ")
+            sel = mo[(mo["group"] == g_top) & (mo["controller"] == c_top)]
+            terms = []
+            for _, r in sel.iterrows():
+                a, b = npv_terms({0.0: 0.0, cfg.battery_kwh: r["gain"]}, np.asarray(r["path"], dtype=float),
+                                 cfg.battery_kwh, "proportional", YEARS, cfg)
+                terms.append({"household": r["household"], "pv_sizing": z, "controller": c_top, "model": HEADLINE[0],
+                              "scenario": HEADLINE[1], "valuation": "proportional", "years": YEARS,
+                              "capacity_kwh": cfg.battery_kwh, "a": a, "b": b})
+            tab = NpvTable(pd.DataFrame(terms))
+            best_rows.append({"operator": op, "best option (share of households)":
+                              ", ".join(f"{k} {v:.0%}" for k, v in combo.items()),
+                              "its net gain, median": f"{sel['net'].median():,.0f}",
+                              "break-even, PLN/kWh": f"{tab.break_even(False)['break_even'].median():,.0f}",
+                              "with PME2": f"{tab.break_even(True)['break_even'].median():,.0f}"})
+        out.append(f"""
+## PV {z:g} kWp per MWh
+
+Without a battery (PLN/yr, medians):
+
+{_md(pd.DataFrame(nob))}
+With 10 kWh: gain against the cheapest no-battery tariff in the area, net of headline ageing (PLN/yr, medians):
+
+{_md(pd.DataFrame(opt_rows))}
+Best option per household, and the break-even price of 10 kWh for the most common best option (fade proportional,
+{YEARS} years, against the cheapest no-battery tariff, median household):
+
+{_md(pd.DataFrame(best_rows))}""")
+    # layout tests on mean rates, PV 1.0, against the standard layout of the tariff run
+    lm = _with_ageing(layout_res["runs"], layout_res["paths"], cfg)
+    bm = _with_ageing(base["runs"], base["paths"], cfg)
+    bm = bm[(bm["tariff"] == "G12") & (bm["pv_sizing"] == 1.0) & bm["household"].isin(set(lm["household"]))]
+    both = pd.concat([bm.assign(tariff="standard"), lm.assign(tariff=lm["tariff"].map(
+        {"G12@mean+pge": "PGE layout", "G12@mean+winter": "winter-time clocks"}))])
+    rows = []
+    for lay, g in both.groupby("tariff", sort=False):
+        c0 = g[g["controller"] == "C0"].set_index("household")["cost_pln"]
+        row = {"layout (mean rates)": lay, "C0 bill": f"{c0.median():,.0f}"}
+        for c in ("C1", "C1d", "C3b-g"):
+            gc = g[g["controller"] == c].set_index("household")
+            row[f"{c} saving"] = f"{gc['saving_pln'].median():,.0f}"
+            row[f"{c} net"] = f"{(gc['saving_pln'] - gc['ageing_cost_pln']).median():,.0f}"
+        rows.append(row)
+    out.append(f"""
+
+## Zone layout and clock basis, mean rates, PV 1.0
+
+Same rates, different night zones: PGE's seasonal afternoon hours, and the standard layout on winter-time meter
+clocks (zones one hour later on the local clock in summer). Saving against C0 on the same layout; net = saving less
+headline ageing (PLN/yr, medians over households).
+
+{_md(pd.DataFrame(rows))}
+""")
+    return "".join(out)
+
+
+def write_operators(op_res: dict, layout_res: dict, base: dict, out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    keep = ["household", "pv_sizing", "tariff", "controller", "cost_pln", "saving_pln", "import_kwh", "export_kwh",
+            "battery_export_kwh", "grid_charge_kwh"]
+    pd.concat([op_res["runs"], layout_res["runs"]])[keep].round(3).to_csv(out_dir / "runs.csv", index=False)
+    (out_dir / "summary.md").write_text(summary_operators(op_res, layout_res, base))
+
+
 # --- NPV with residual value (PLAN.md, "NPV with residual value, design") ----------------------------------------------
 
 def summary_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[str], cfg: Config = Config()) -> str:
@@ -1827,8 +1950,19 @@ TARIFFS = ("G12", "dynamic")
 
 
 def make_tariff(name: str, rce: pd.Series) -> ImportTariff:
-    from .tariffs import tariff_dynamic, tariff_g11, tariff_g12
+    """"G11", "G12" (mean rates), "dynamic"; per operator "G11@PGE", "G12@PGE"; layout tests on mean rates
+    "G12@mean+pge" (PGE's seasonal layout) and "G12@mean+winter" (standard layout on winter-time clocks)."""
+    from .tariffs import tariff_dynamic, tariff_g11, tariff_g11_operator, tariff_g12, tariff_g12_operator
 
+    if "@" in name:
+        group, spec = name.split("@")
+        if group == "G11":
+            return tariff_g11_operator(spec)
+        if spec == "mean+pge":
+            return tariff_g12_operator(rce.index, None, layout="pge")
+        if spec == "mean+winter":
+            return tariff_g12_operator(rce.index, None, clock="winter")
+        return tariff_g12_operator(rce.index, spec)
     return {"G11": lambda: tariff_g11(), "G12": lambda: tariff_g12(rce.index),
             "dynamic": lambda: tariff_dynamic(rce)}[name]()
 

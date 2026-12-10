@@ -61,3 +61,21 @@ def test_perfect_foresight_charges_from_the_grid_at_night_and_never_exports_when
     assert out["dis_exp"].sum() == pytest.approx(0.0, abs=1e-9)
     cheap = np.isin(idx.hour, [22, 23, 0, 1, 2, 3, 4, 5, 13, 14])
     assert out.loc[~cheap, "grid_ch"].sum() == pytest.approx(0.0, abs=1e-6)
+
+
+def test_operator_g12_layouts_rates_and_winter_clock():
+    from rcebattery.tariffs import OPERATORS, g12_cheap_layout, tariff_g11_operator, tariff_g12, tariff_g12_operator
+
+    idx = pd.date_range("2026-01-01", "2026-12-31 23:45", freq="15min", tz="Europe/Warsaw")
+    assert np.allclose(tariff_g12_operator(idx, None).marginal_price(idx), tariff_g12(idx).marginal_price(idx))
+    hours = lambda mask, month: sorted(set(idx[mask & (idx.month == month)].hour))  # noqa: E731
+    night = [0, 1, 2, 3, 4, 5, 22, 23]
+    assert hours(g12_cheap_layout(idx, "pge"), 7) == sorted(night + [15, 16])
+    assert hours(g12_cheap_layout(idx, "pge"), 1) == sorted(night + [13, 14])
+    assert hours(g12_cheap_layout(idx, "standard", "winter"), 7) == [0, 1, 2, 3, 4, 5, 6, 14, 15, 23]
+    assert hours(g12_cheap_layout(idx, "standard", "winter"), 1) == sorted(night + [13, 14])
+    # totals against published 2026 figures: Tauron G11 0.974, G12 1.077 / 0.636 PLN/kWh gross
+    assert tariff_g11_operator("Tauron").marginal_price(idx[:1]).iloc[0] == pytest.approx(0.974, abs=1e-3)
+    g12 = tariff_g12_operator(idx, "Tauron").marginal_price(idx)
+    assert g12.max() == pytest.approx(1.077, abs=1e-3) and g12.min() == pytest.approx(0.636, abs=1e-3)
+    assert set(OPERATORS) == {"PGE", "Tauron", "Enea", "Energa", "Stoen"}

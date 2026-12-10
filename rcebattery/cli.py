@@ -10,6 +10,7 @@
 ``rcebat costs``       cost scenarios (fixed and per-kWh installed cost, finance) over the earlier runs.
 ``rcebat c1d``         delayed charging (C1d) across capacity, tariffs and cost.
 ``rcebat residual``    the NPV results with the residual value of the battery at the horizon (cached runs only).
+``rcebat operators``   G11 and G12 per operator (rates and zone layouts), and the zone-layout tests.
 """
 
 from __future__ import annotations
@@ -158,6 +159,16 @@ def main(argv: list[str] | None = None) -> None:
     cd.add_argument("--cache", type=Path, default=Path("data/cache_c1d_tariffs"), help="C1d under G12 and dynamic")
     cd.add_argument("--out", type=Path, default=Path("results/c1d"))
     cd.add_argument("--run-only", action="store_true", help="fill the caches, write nothing")
+    op = sub.add_parser("operators", help="G11 and G12 per operator and the G12 zone-layout tests, test sample")
+    op.add_argument("--htw-zip", type=Path, required=True)
+    op.add_argument("--workers", type=int, default=2)
+    op.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
+    op.add_argument("--tariff-cache", type=Path, default=Path("data/cache_tariffs"))
+    op.add_argument("--c1d-cache", type=Path, default=Path("data/cache_c1d_tariffs"))
+    op.add_argument("--cache", type=Path, default=Path("data/cache_operators"))
+    op.add_argument("--layout-cache", type=Path, default=Path("data/cache_operator_layouts"))
+    op.add_argument("--out", type=Path, default=Path("results/operators"))
+    op.add_argument("--run-only", action="store_true", help="fill the caches, write nothing")
     rv = sub.add_parser("residual", help="NPV with residual value over the cached runs (no simulation)")
     rv.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
     rv.add_argument("--h3-cache", type=Path, default=Path("data/cache_h3"))
@@ -174,7 +185,34 @@ def main(argv: list[str] | None = None) -> None:
     co.add_argument("--cache", type=Path, default=Path("data/cache_costs"), help="low-wear reruns (analysis/cost_rerun.py)")
     co.add_argument("--out", type=Path, default=Path("results/costs"))
     args = parser.parse_args(argv)
-    if args.cmd == "residual":
+    if args.cmd == "operators":
+        import pandas as pd
+
+        from . import evaluate
+        from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
+        from .mpc import PvForecaster, previous_runs
+
+        prices = rce(*evaluate.PERIOD)
+        weather = open_meteo_tilted(evaluate.LAT, evaluate.LON, *evaluate.PERIOD)
+        pv = hold_steps(pv_from_weather(weather, scale=evaluate.PV_SCALE), prices.index)
+        fc = PvForecaster.build(previous_runs(CACHE / "open-meteo" / "prevruns_52.23_21.01_t35_az0.json"), pv,
+                                prices.index, evaluate.PV_SCALE)
+        sample = list(pd.read_csv(args.stage2 / "c3_sample.csv")["household"])
+        inputs = evaluate.build_inputs(htw_households(args.htw_zip)[sample], prices, pv)
+        jobs, only = evaluate.operator_jobs(sample)
+        lay_jobs = [(h, t) for t in evaluate.LAYOUT_TESTS for h in sample]
+        lay_cfg = evaluate.Config(pv_sizings=(1.0,))
+        lay = evaluate.run_tariffs(inputs, fc, lay_jobs, args.layout_cache, cfg=lay_cfg, workers=args.workers,
+                                   only={t: ("C1d", "C3b-g") for t in evaluate.LAYOUT_TESTS})
+        ops = evaluate.run_tariffs(inputs, fc, jobs, args.cache, workers=args.workers, only=only)
+        if not args.run_only:
+            base = evaluate.run_tariffs({}, None, [(h, "G12") for h in sample], args.tariff_cache)
+            c1d = evaluate.run_tariffs({}, None, [(h, "G12") for h in sample], args.c1d_cache)
+            base["runs"] = pd.concat([base["runs"], c1d["runs"][c1d["runs"]["controller"] == "C1d"]])
+            base["paths"] = pd.concat([base["paths"], c1d["paths"][c1d["paths"]["controller"] == "C1d"]])
+            evaluate.write_operators(ops, lay, base, args.out)
+            print((args.out / "summary.md").read_text())
+    elif args.cmd == "residual":
         import pandas as pd
 
         from . import evaluate

@@ -87,6 +87,67 @@ def tariff_g12(index: pd.DatetimeIndex) -> ImportTariff:
                                                         index=index))
 
 
+# --- G12 per operator (PLAN.md, "G12 per operator, design"); gross PLN/kWh ------------------------------------------
+
+_NETWORK_EXTRA = 0.0408 + 0.0090 + 0.0037  # quality, RES and cogeneration rates, gross
+
+
+def _energy(net_ex_excise: float) -> float:
+    return round((net_ex_excise + 0.005) * VAT, 4)
+
+
+OPERATORS = {
+    # operator: (G11 energy, G11 network, (G12 energy day, night), (G12 network day, night), layout)
+    "PGE": (_energy(0.498), 0.43, (_energy(0.5656), _energy(0.3718)), (0.4937, 0.0941), "pge"),
+    "Tauron": (_energy(0.497), 0.3031, (_energy(0.5430), _energy(0.4130)), (0.3494, 0.0686), "standard"),
+    "Enea": (_energy(0.498), 0.3021, (_energy(0.5779), _energy(0.3369)), (0.3418, 0.1123), "standard"),
+    "Energa": (_energy(0.497), 0.4287, (_energy(0.5789), _energy(0.3753)), (0.4728, 0.1017), "standard"),
+    "Stoen": (round(0.5050 * VAT, 4), 0.2881, (round(0.5394 * VAT, 4), round(0.4295 * VAT, 4)), (0.3130, 0.0683),
+              "standard"),  # seller E.ON Polska, whose prices include excise
+}
+G12_LAYOUTS = {
+    "standard": {m: frozenset({22, 23, 0, 1, 2, 3, 4, 5, 13, 14}) for m in range(1, 13)},
+    "pge": {m: frozenset({22, 23, 0, 1, 2, 3, 4, 5} | ({15, 16} if 4 <= m <= 9 else {13, 14}))
+            for m in range(1, 13)},
+}
+
+
+def g12_cheap_layout(index: pd.DatetimeIndex, layout: str = "standard", clock: str = "local",
+                     tz: str = "Europe/Warsaw") -> np.ndarray:
+    """Night-zone steps of a G12 layout. ``clock="winter"``: the meter keeps winter time (UTC+1) all year, as the
+    operator tariffs set unless the meter switches itself, so in summer the zones fall one hour later on the local
+    clock; the month is taken on the same clock."""
+    t = index.tz_convert("Etc/GMT-1") if clock == "winter" else index.tz_convert(tz)
+    hours, months = t.hour.to_numpy(), t.month.to_numpy()
+    table = G12_LAYOUTS[layout]
+    out = np.zeros(len(index), dtype=bool)
+    for m in range(1, 13):
+        sel = months == m
+        out[sel] = np.isin(hours[sel], list(table[m]))
+    return out
+
+
+def tariff_g11_operator(operator: str) -> ImportTariff:
+    e, d = OPERATORS[operator][:2]
+    return ImportTariff(energy_price=e, distribution_variable=d + _NETWORK_EXTRA)
+
+
+def tariff_g12_operator(index: pd.DatetimeIndex, operator: str | None, layout: str | None = None,
+                        clock: str = "local") -> ImportTariff:
+    """G12 of ``operator`` (rates and layout), or with ``operator=None`` the mean rates of ``tariff_g12``; ``layout``
+    overrides the operator's layout."""
+    if operator is None:
+        energy, network = G12_ENERGY, (G12_DISTRIBUTION[0] - _NETWORK_EXTRA, G12_DISTRIBUTION[1] - _NETWORK_EXTRA)
+        layout = layout or "standard"
+    else:
+        _, _, energy, network, own = OPERATORS[operator]
+        layout = layout or own
+    cheap = g12_cheap_layout(index, layout, clock)
+    return ImportTariff(energy_price=pd.Series(np.where(cheap, energy[1], energy[0]), index=index),
+                        distribution_variable=pd.Series(np.where(cheap, network[1], network[0]) + _NETWORK_EXTRA,
+                                                        index=index))
+
+
 def day_ahead_hourly(rce: pd.Series) -> pd.Series:
     """Hourly day-ahead price on the quarter-hour index: the mean of each clock hour's quarter-hour RCE."""
     hour = rce.index.tz_convert("UTC").floor("h")
