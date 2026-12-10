@@ -365,6 +365,40 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## C5: priced calendar ageing and delayed charging, design (fixed 2026-12-10, 17:07, before any C5 run)
+
+Why: calendar ageing is about three quarters of C3b's fade, but the LP prices only cycle wear
+(`ageing.wear_cost_per_kwh`). C3b already waits to charge (mean SoC 0.35 against C1's 0.48), but only as a side
+effect of the export floor. Collath et al. (2023) price calendar ageing in the optimiser; Angenendt et al. (2018)
+delay charging with a rule. C5 tests the first on top of C3b; a rule in the spirit of the second is run beside it.
+- **Calendar cost in the LP.** In `ageing.naumann_life` the calendar loss after the life L is
+  C = sqrt(sum (k_T k_SoC)^2 dt). With the one-year path repeated for 10 years, one quarter-hour at SoC s changes
+  the annual ageing cost (K c_repl / 0.2 x C / 10, as scored) by A g(s), with g = k_SoC^2 and
+  A = (K c_repl / 0.2) k_T dt / (2 sqrt(L g_ref)). Inputs: k_T at 20 C (self-heating left out of the cost, kept in
+  the scoring), L = 10 years, g_ref = g(0.35) = 0.351 (C3b's mean SoC on the test period), c_repl = 1 400 PLN/kWh.
+  For 10 kWh, A = 0.0334 PLN per quarter-hour. The LP needs a convex cost, so g is replaced by its lower convex
+  envelope on SoC 0.05-1.00 (from g on a 0.05 grid): slope 0.42 per unit of SoC up to 0.70, rising to 3.5 above
+  0.95. Holding one kWh for a day then costs 0.135 PLN below 70 % SoC and 1.13 PLN above 95 %. It enters the LP as
+  one epigraph variable per step (cost >= each line of the envelope). The cycle wear cost stays as in C3b.
+- **Development variants** (data, households, device, headline ageing and scoring as for C3b and C4):
+  D0 = C3b (reference); D1 = C3b + calendar cost; D1h = C3b + half the calendar cost; D2 = D1 without the
+  executor's rule that charges from PV whenever RCE <= 0 (charging then follows the plan, or a SoC behind plan).
+  Reported beside them, not a candidate for C5: **C1d**, C1 with forecast-based delayed charging. PV surplus
+  charges the battery only once 0.8 x the forecast PV surplus left in the local day (PV forecast as in C3, load =
+  the previous seven days' profile) no longer exceeds the room left in the battery; otherwise exactly C1.
+- **Selection:** among D1, D1h and D2, the highest median net-value gain over C1 on the development households;
+  within 10 PLN/yr of the best, the fewest options (D1 and D1h before D2), then D1 before D1h. The chosen variant
+  is C5 and is tested once even if it does not beat D0 on the development data; that result is reported.
+- **Test, once:** C5 and C1d on the stage 2 test sample (25 households), both PV sizings, with C1 and C3b rerun
+  alongside for the weekly series. **H6** (registered now): C5 earns more net value than C3b after headline ageing.
+  Weekly block bootstrap as for H2; supported if the 95 % interval of the median lies above zero. The cost is
+  derived from the headline model, so the other six ageing combinations are the out-of-model check: if the sign of
+  C5 - C3b changes across them, the result is reported as model-dependent. Reported without a threshold: C1d - C1,
+  C5 - C1, share of C*'s gain, mean SoC, equivalent full cycles, calendar share, bill and ageing parts.
+- **Prior expectation:** C3b already keeps the SoC below 0.7 most of the time, so the gain from D1 should come from
+  timing within the day and be small. C1d probably loses on the bill, because it fills the battery with afternoon PV
+  (higher RCE) and exports the midday PV (lowest RCE), so its calendar saving may not pay for that.
+
 ## Cost scenarios, design (fixed 2026-12-10, 14:32, before any cost run)
 
 The registered scenarios: battery capex (low, median, high from the price index), discount rate, replacement at 80 %
