@@ -102,3 +102,16 @@ def test_cost_model_fixed_part_replacement_decline_and_break_even():
     assert b0 == pytest.approx(10 * d7) and b3 == pytest.approx(10 * 0.97 ** 7 * d7)
     res = cost_terms(SAVING, steep, 10.0, "proportional", Finance(residual=True, decline=0.0))["b"]
     assert res == pytest.approx(10 * d7 - 10 * (0.91 - 0.8) / 0.2 / 1.05 ** 10)
+
+
+def test_residual_value_credits_the_life_left_above_the_threshold():
+    disc10 = 1.05 ** -10
+    slow = 0.01 * H3_PATH_T  # 90 % after 10 years: half the life above 80 % is left
+    a0, b0 = npv_terms(SAVING, slow, 10.0, "proportional", 10, CFG)
+    a1, b1 = npv_terms(SAVING, slow, 10.0, "proportional", 10, CFG, residual=True)
+    assert a1 == a0
+    assert b0 - b1 == pytest.approx(CFG.replacement_share * 10.0 * 0.5 * disc10)
+    fast = 0.03 * H3_PATH_T  # replaced after year 7; three years on the new battery leave 91 %
+    b_fast = npv_terms(SAVING, fast, 10.0, "proportional", 10, CFG)[1]
+    b_fast_r = npv_terms(SAVING, fast, 10.0, "proportional", 10, CFG, residual=True)[1]
+    assert b_fast - b_fast_r == pytest.approx(CFG.replacement_share * 10.0 * (0.11 / 0.2) * disc10)

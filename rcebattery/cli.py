@@ -9,6 +9,7 @@
 ``rcebat tariffs``     G12 and dynamic import tariffs (2026 rates) on the test sample.
 ``rcebat costs``       cost scenarios (fixed and per-kWh installed cost, finance) over the earlier runs.
 ``rcebat c1d``         delayed charging (C1d) across capacity, tariffs and cost.
+``rcebat residual``    the NPV results with the residual value of the battery at the horizon (cached runs only).
 """
 
 from __future__ import annotations
@@ -157,6 +158,14 @@ def main(argv: list[str] | None = None) -> None:
     cd.add_argument("--cache", type=Path, default=Path("data/cache_c1d_tariffs"), help="C1d under G12 and dynamic")
     cd.add_argument("--out", type=Path, default=Path("results/c1d"))
     cd.add_argument("--run-only", action="store_true", help="fill the caches, write nothing")
+    rv = sub.add_parser("residual", help="NPV with residual value over the cached runs (no simulation)")
+    rv.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
+    rv.add_argument("--h3-cache", type=Path, default=Path("data/cache_h3"))
+    rv.add_argument("--spread-cache", type=Path, default=Path("data/cache_spread"))
+    rv.add_argument("--tariff-cache", type=Path, default=Path("data/cache_tariffs"))
+    rv.add_argument("--c1d-cache", type=Path, default=Path("data/cache_c1d_tariffs"))
+    rv.add_argument("--costs-cache", type=Path, default=Path("data/cache_costs"))
+    rv.add_argument("--out", type=Path, default=Path("results/residual"))
     co = sub.add_parser("costs", help="cost scenarios over the H3, tariff and low-wear runs (no simulation)")
     co.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
     co.add_argument("--h3-cache", type=Path, default=Path("data/cache_h3"))
@@ -165,7 +174,27 @@ def main(argv: list[str] | None = None) -> None:
     co.add_argument("--cache", type=Path, default=Path("data/cache_costs"), help="low-wear reruns (analysis/cost_rerun.py)")
     co.add_argument("--out", type=Path, default=Path("results/costs"))
     args = parser.parse_args(argv)
-    if args.cmd == "c1d":
+    if args.cmd == "residual":
+        import pandas as pd
+
+        from . import evaluate
+
+        sample = list(pd.read_csv(args.stage2 / "c3_sample.csv")["household"])
+        everyone = sorted({p.stem.rsplit("_", 1)[0] for p in args.h3_cache.glob("*_C1d.pkl")})
+        h3 = evaluate.run_h3({}, None, [(h, c) for h in everyone for c in ("C1", "C1d")]
+                             + [(h, "C3b") for h in sample], args.h3_cache)
+        tres = evaluate.run_tariffs({}, None, [(h, t) for t in evaluate.TARIFFS for h in sample], args.tariff_cache)
+        c1d_t = evaluate.run_tariffs({}, None, [(h, t) for t in evaluate.TARIFFS for h in sample], args.c1d_cache)
+        tres["runs"] = pd.concat([tres["runs"], c1d_t["runs"][c1d_t["runs"]["controller"] == "C1d"]],
+                                 ignore_index=True)
+        tres["paths"] = pd.concat([tres["paths"], c1d_t["paths"][c1d_t["paths"]["controller"] == "C1d"]],
+                                  ignore_index=True)
+        tres.update(sample=sample, h3=h3, spread=evaluate.run_spread({}, None, [(h, 1.0, (10.0,), False)
+                                                                                for h in sample], args.spread_cache))
+        low = evaluate.run_tariffs({}, None, [(h, t) for t in ("G12", "G11") for h in sample], args.costs_cache)
+        evaluate.write_residual(h3, tres, low, sample, args.out)
+        print((args.out / "summary.md").read_text())
+    elif args.cmd == "c1d":
         import pandas as pd
 
         from . import evaluate

@@ -1150,6 +1150,123 @@ median device. Earlier results are unchanged; C1, C3b, C3b-g and C* below come f
 """)
 
 
+# --- NPV with residual value (PLAN.md, "NPV with residual value, design") ----------------------------------------------
+
+def summary_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[str], cfg: Config = Config()) -> str:
+    """The NPV results with and without the residual value of the life left at the horizon: break-even prices and K*
+    on the H3 sweeps, 10 kWh options against the cheapest tariff, H5. Accounting on cached runs only."""
+    runs = h3["runs"]
+    paths = h3["paths"][(h3["paths"]["model"] == HEADLINE[0]) & (h3["paths"]["scenario"] == HEADLINE[1])]
+    tabs = {res: NpvTable(h3_terms(runs, paths, cfg, horizons=(YEARS,), valuations=("valued", "proportional"),
+                                   residual=res)) for res in (False, True)}
+    be = {res: pd.concat([t.break_even(pm) for pm in (False, True)], ignore_index=True) for res, t in tabs.items()}
+    rows = []
+    for z in cfg.pv_sizings:
+        for ctrl, who in (("C1", "all"), ("C1d", "all"), ("C3b", "sample")):
+            for val in ("valued", "proportional"):
+                for pme2 in (False, True):
+                    vals = []
+                    for res in (False, True):
+                        f = be[res]
+                        f = f[(f["controller"] == ctrl) & (f["pv_sizing"] == z) & (f["valuation"] == val)
+                              & (f["pme2"] == pme2)]
+                        if who == "sample":
+                            f = f[f["household"].isin(sample)]
+                        vals.append(f["break_even"].median())
+                    if np.isnan(vals[0]):
+                        continue
+                    rows.append({"PV": f"{z:g}", "controller": ctrl, "valuation": val,
+                                 "PME2": "yes" if pme2 else "no", "without residual": f"{vals[0]:,.0f}",
+                                 "with residual": f"{vals[1]:,.0f}", "change": f"{vals[1] - vals[0]:+,.0f}"})
+    krows = []
+    for price in (1500.0, 3000.0):
+        for pme2 in (False, True):
+            o = tabs[True].optimum(price, pme2)
+            for ctrl in ("C1", "C1d", "C3b"):
+                g = o[(o["controller"] == ctrl) & (o["valuation"] == "valued")]
+                krows.append({"price": f"{price:,.0f}", "PME2": "yes" if pme2 else "no", "controller": ctrl,
+                              "households with K* > 0": f"{(g['k_opt'] > 0).mean():.0%}"})
+    # cost framework: 10 kWh options against the cheapest tariff, and best capacity on the G11 sweeps
+    fins = {"without residual": FINANCE_VARIANTS["central"], "with residual": Finance(residual=True)}
+    ten = _ten_kwh_options(tariff_res, low_wear, extra=(("G11", "C1d"), ("G12", "C1d")))
+    ten = ten[~ten["option"].str.contains("low wear")].reset_index(drop=True)
+    orows, vrows = [], []
+    for label, fin in fins.items():
+        terms = _point_terms(ten, fin).assign(option=ten["option"].to_numpy())
+        for opt, g in terms.groupby("option", sort=False):
+            for z in cfg.pv_sizings:
+                gz = g[g["pv_sizing"] == z]
+                row = {"option": opt, "PV": f"{z:g}", "NPV": label}
+                for name in ("low", "median"):
+                    fx, v = COST_SCENARIOS[name]
+                    for pme2 in (False, True):
+                        n = np.array([npv_cost(a, b, 10.0, fx, v, pme2) for a, b in zip(gz["a"], gz["b"])])
+                        row[f"{name}{' +PME2' if pme2 else ''}"] = f"{np.median(n):,.0f} ({(n > 0).mean():.0%})"
+                orows.append(row)
+                vrow = {"option": opt, "PV": f"{z:g}", "NPV": label}
+                for fx in (2000.0, 8000.0):
+                    for pme2 in (False, True):
+                        v = [break_even_per_kwh(a, b, 10.0, fx, pme2) for a, b in zip(gz["a"], gz["b"])]
+                        vrow[f"F {fx:,.0f}{' +PME2' if pme2 else ''}"] = f"{np.median(v):,.0f}"
+                vrows.append(vrow)
+    srows = []
+    for ctrl in ("C1", "C1d", "C3b"):
+        tt = {label: _sweep_terms(runs, h3["paths"], ctrl, fin) for label, fin in fins.items()}
+        for z in cfg.pv_sizings:
+            row = {"controller": ctrl, "PV": f"{z:g}"}
+            for label, terms in tt.items():
+                for name, pme2 in (("low", False), ("low", True), ("median", True)):
+                    b = _best(terms, *COST_SCENARIOS[name], pme2)
+                    b = b[b["pv_sizing"] == z]
+                    row[f"{name}{' +PME2' if pme2 else ''}, {label.split()[0]}"] = \
+                        f"{(b['capacity_kwh'] > 0).mean():.0%}"
+            srows.append(row)
+    h5 = {}
+    for label, fin in fins.items():
+        c1 = _sweep_terms(runs, h3["paths"], "C1", fin)
+        c1 = c1[c1["capacity_kwh"] == 10.0]
+        h5[label] = {z: np.median([npv_cost(a, b, 10.0, *COST_SCENARIOS["median"], False)
+                                   for a, b in zip(c1[c1["pv_sizing"] == z]["a"], c1[c1["pv_sizing"] == z]["b"])])
+                     for z in cfg.pv_sizings}
+    h5_line = "; ".join(f"{label}: " + ", ".join(f"PV {z:g} {v:,.0f} PLN" for z, v in d.items())
+                        for label, d in h5.items())
+    verdict = "negative, H5 holds" if max(h5["with residual"].values()) < 0 else "not negative everywhere"
+    return f"""# NPV with residual value
+
+Design registered in PLAN.md ("NPV with residual value, design") before the calculation. Accounting on the cached
+runs, no new simulation. The residual value credits, at year {YEARS}, the life left above the replacement threshold
+(80 % state of health), linearly at the replacement price, discounted at {cfg.discount_rate:.0%}: 70 % of the capex
+per kWh in the H3 framework, v x 0.97^10 in the cost framework. Headline ageing. C1 and C1d on {runs.loc[
+runs['controller'] == 'C1d', 'household'].nunique()} households, C3b on the {len(sample)} of the test sample.
+
+## Break-even battery price on the H3 sweeps (G11, median PLN/kWh)
+
+{_md(pd.DataFrame(rows))}
+Households with some capacity paying at market prices, with residual value (fade valued):
+
+{_md(pd.DataFrame(krows))}
+## 10 kWh against the cheapest tariff without a battery (cost framework, fade proportional)
+
+Median NPV, PLN (share of households for which it pays):
+
+{_md(pd.DataFrame(orows))}
+Break-even battery price v*, PLN per kWh (median household):
+
+{_md(pd.DataFrame(vrows))}
+## Best capacity on G11 against no battery on G11 (cost framework, fade valued)
+
+Share of households for which some capacity pays, without and with residual value:
+
+{_md(pd.DataFrame(srows))}
+**H5 re-read** (C1, G11, 10 kWh, median cost, no subsidy, median NPV): {h5_line} - {verdict}.
+"""
+
+
+def write_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[str], out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "summary.md").write_text(summary_residual(h3, tariff_res, low_wear, sample))
+
+
 # --- H3: capacity sweep (PLAN.md, "H3: capacity sweep, design") ------------------------------------------------------
 
 H3_CAPACITIES = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 20.0)
@@ -1264,12 +1381,14 @@ def run_h3(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[str, s
 
 
 def npv_terms(saving: dict[float, float], path: np.ndarray, cap: float, valuation: str, years: int,
-              cfg: Config = Config()) -> tuple[float, float]:
+              cfg: Config = Config(), residual: bool = False) -> tuple[float, float]:
     """NPV of capacity ``cap`` as A - c B (c = capex per kWh, before any subsidy) under one valuation.
 
     ``saving``: the household's yearly saving by capacity (0 included); ``path``: fade at ``H3_PATH_T``. A battery is
     replaced at ``cfg.replacement_share`` of its capex when its state of health falls below 1 - end_of_life_fade, and
     its fade path restarts; "none" ignores fade, "cost" charges replacement cost x mean yearly fade / end_of_life_fade.
+    ``residual`` (valued and proportional only) credits the life left above the replacement threshold at the horizon,
+    linearly at the replacement price, discounted (PLAN.md, "NPV with residual value, design").
     """
     from scipy.interpolate import PchipInterpolator
 
@@ -1291,11 +1410,15 @@ def npv_terms(saving: dict[float, float], path: np.ndarray, cap: float, valuatio
         if 1.0 - float(np.interp(age, H3_PATH_T, path)) < 1.0 - cfg.end_of_life_fade and y < years:
             b += cfg.replacement_share * cap * disc[y - 1]
             age = 0.0
+    if residual:
+        soh_end = 1.0 - float(np.interp(age, H3_PATH_T, path))
+        left = max(soh_end - (1.0 - cfg.end_of_life_fade), 0.0) / cfg.end_of_life_fade
+        b -= cfg.replacement_share * cap * left * disc[-1]
     return a, b
 
 
 def h3_terms(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config = Config(), horizons=(YEARS, H3_YEARS),
-             valuations=VALUATIONS):
+             valuations=VALUATIONS, residual: bool = False):
     """A and B of ``npv_terms`` for every household, sizing, controller, ageing combination, capacity, valuation and
     horizon."""
     rows = []
@@ -1307,7 +1430,8 @@ def h3_terms(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config = Config(), ho
             path = np.asarray(q["path"], dtype=float)
             for val in valuations:
                 for years in horizons:
-                    a, b = npv_terms(saving, path, float(q["capacity_kwh"]), val, years, cfg)
+                    a, b = npv_terms(saving, path, float(q["capacity_kwh"]), val, years, cfg,
+                                     residual=residual and val in ("valued", "proportional"))
                     rows.append({"household": hh, "pv_sizing": z, "controller": ctrl, "model": q["model"],
                                  "scenario": q["scenario"], "valuation": val, "years": years,
                                  "capacity_kwh": float(q["capacity_kwh"]), "a": a, "b": b})
