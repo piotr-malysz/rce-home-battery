@@ -347,6 +347,44 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Cost scenarios, design (fixed 2026-12-10, 14:33, before any cost run)
+
+The registered scenarios: battery capex (low, median, high from the price index), discount rate, replacement at 80 %
+(sensitivity 70 %) state of health, PME2. The proportional 2 000 PLN/kWh used so far is replaced by a fixed and a
+per-kWh part, because the inverter and the installation do not scale with capacity.
+- **Installed cost** C(K) = F + v K (gross PLN, K > 0):
+  - **low:** F 2 000, v 700. A budget low-voltage battery added to PV that already has a hybrid inverter with backup;
+    only the installation is fixed;
+  - **median:** F 8 000 (hybrid inverter about 5 500, installation about 2 500), v 1 400;
+  - **high:** F 8 000, v 2 400.
+  For 10 kWh that is 9 000, 22 000 and 32 000 PLN. Sources, 2026:
+  - Polish retail: a 10 kWh battery for 7 000-20 000 PLN plus 2 000-5 000 for installation; 20 000-24 000 PLN
+    installed for budget brands and 24 000-32 000 for the popular ones; a budget hybrid inverter about 5 500 PLN;
+  - B2B hardware (sun.store Battery Index, October 2026): low-voltage 92.6 EUR/kWh, a floor under v.
+- **Replacement** below 80 % state of health: the battery only, v K (1 - g)^t, with the price falling g = 3 % a year
+  in real terms (0 % and 6 % as sensitivities). BNEF's 2025 survey put stationary packs at 70 USD/kWh, 45 % below
+  2024; retail prices fall more slowly.
+- **Finance:** 5 % real, 10 years, no residual value (central). Sensitivities:
+  - discount rate 3 % and 8 %;
+  - 15 years;
+  - replacement at 70 %;
+  - a residual value of the battery at the horizon, v K (1 - g)^T x (SoH_T - 0.8) / 0.2, the share of its usable life
+    left.
+  PME2: min(30 % of C(K), 800 K, 16 000) for K >= 10 kWh.
+- **Savings:** no new simulations except one.
+  - G11 sweeps of H3: C1 on 74 households and C3b on 25, 0-20 kWh, fade valued through the household's own saving
+    curve (H3's primary valuation);
+  - the best tariff option of the tariff run, G12 with C3b-g, at 10 kWh against the cheapest no-battery tariff
+    (fade proportional, no curve);
+  - **one rerun:** G11 C3b and G12 C3b-g at 10 kWh on the test sample, re-planned with the low scenario's wear
+    cost (0.094 instead of 0.188 PLN/kWh), because a cheaper battery should be cycled harder. In the low scenario
+    these reruns replace the original runs; their ageing is valued as usual.
+- **Reported** (descriptive; H5 is re-read under the new cost model, median scenario, without PME2, C1, 10 kWh):
+  - per option, cost scenario and PME2: the median NPV at each household's best capacity K*, the share of
+    households with a positive NPV, and the distribution of K*;
+  - a tornado of the sensitivities around the median scenario for the best option at 10 kWh;
+  - the break-even battery price v* per kWh for 10 kWh, given each scenario's F.
+
 ## Import tariffs G12 and dynamic, design (fixed 2026-12-10, 12:58, before any tariff run)
 
 The registered import tariffs: (a) fixed seller price with G11 distribution, the main run so far; (b) a dynamic
