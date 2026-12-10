@@ -233,7 +233,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
            replan_steps: int = 4, correction_factor: float = 1.23, terminal_value: float = 0.0,
            export_floor: float | None = None, nowcast: bool = False, pv_quantile: float | None = None,
            load_quantile: float | None = None, scenarios: tuple | None = None,
-           import_from_price=None) -> pd.DataFrame:
+           import_from_price=None, calendar_lines: list | None = None, charge_free: bool = True) -> pd.DataFrame:
     """C3: re-plan every ``replan_steps`` with forecasts, run each plan on the device in modes (module docstring).
 
     Tariff options: ``import_from_price`` (e.g. ``DynamicImport``) turns the plan's price guess into the import price
@@ -249,7 +249,11 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
     Quantile options (C4): ``pv_quantile`` and ``load_quantile`` plan with those quantiles instead of the point
     forecasts (guard bands); ``scenarios`` = ((weight, pv_q, load_q), ...) plans all scenarios at once sharing the SoC
     at the end of the hour about to be executed, and executes the heaviest scenario's plan for that hour. PV quantiles
-    come from the forecaster's error ratios, load quantiles from the previous 14 days per quarter-hour."""
+    come from the forecaster's error ratios, load quantiles from the previous 14 days per quarter-hour.
+
+    C5 options: ``calendar_lines`` adds the calendar ageing cost of holding energy to the plan
+    (``ageing.calendar_cost_lines``); ``charge_free=False`` drops the execution rule that charges from PV whenever
+    RCE <= 0, so charging follows the plan (or a SoC behind it)."""
     _check_inputs(df)
     pv, load, rce = (df[c].to_numpy(float) for c in ("pv_kwh", "load_kwh", "rce"))
     n = len(df)
@@ -316,14 +320,14 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             if load_quantile is not None:
                 load_f = load_q[load_quantile][d0, slot[steps]]
             plan = _lp_window(pv_f, load_f, imp_plan, export_value, battery, site, e_now,
-                              wear_cost_per_kwh, terminal_value, cap_exp)
+                              wear_cost_per_kwh, terminal_value, cap_exp, calendar_lines=calendar_lines)
         planned_deficit = load_f - np.minimum(pv_f, load_f)
         for j in range(min(replan_steps, end - t0)):
             t = t0 + j
             p = plan[j]
             pv_load = min(pv[t], load[t])
             s, d = pv[t] - pv_load, load[t] - pv_load
-            charge_ok = p[PV_CH] > 1e-6 or rce[t] <= 0.0 or p[SOC] > e + 1e-6
+            charge_ok = p[PV_CH] > 1e-6 or (charge_free and rce[t] <= 0.0) or p[SOC] > e + 1e-6
             ch = min(s, p_step, max(battery.e_max - e, 0.0) / device.eta_charge) if charge_ok else 0.0
             e += ch * device.eta_charge
             grid_ch = 0.0
@@ -347,3 +351,42 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
     flows = pd.DataFrame(out, index=df.index, columns=[*FLOW_COLUMNS, "standby"])
     flows.attrs["scenario_fallbacks"] = fallbacks
     return flows
+
+
+def c1_delayed(df: pd.DataFrame, battery: Battery, site: Site, device, pv_forecast: PvForecaster, kwp: float,
+               safety: float = 0.8, replan_steps: int = 4) -> pd.DataFrame:
+    """C1d: C1 on the device with forecast-based delayed charging (PLAN.md, "C5"; after Angenendt et al. 2018).
+
+    PV surplus charges the battery only once ``safety`` x the forecast PV surplus left in the local day (from the
+    current step on) no longer exceeds the room left in the battery (in kWh of PV); otherwise the surplus is exported
+    as by C1. The forecast is refreshed every ``replan_steps``: PV as in C3, load the previous seven days' profile.
+    Discharging is exactly C1's."""
+    _check_inputs(df)
+    pv, load = df["pv_kwh"].to_numpy(float), df["load_kwh"].to_numpy(float)
+    n = len(df)
+    day, slot, _ = _local_days(df.index)
+    profiles = load_profiles(load, day, slot)
+    day_end = np.zeros(day.max() + 1, dtype=int)
+    day_end[day] = np.arange(n)
+    p_step, cap_step = battery.power_kw * STEP_HOURS, site.export_cap_kw * STEP_HOURS
+    standby = device.standby_w / 1000.0 * STEP_HOURS
+    out = np.zeros((n, len(FLOW_COLUMNS) + 1))
+    e = battery.soc_initial * battery.capacity_kwh
+    for t0 in range(0, n, replan_steps):
+        steps = np.arange(t0, day_end[day[t0]] + 1)
+        pv_f = pv_forecast.forecast(t0, steps) * kwp
+        surplus_f = np.maximum(pv_f - profiles[day[t0], slot[steps]], 0.0)
+        remaining = np.cumsum(surplus_f[::-1])[::-1]  # forecast surplus from each step to the end of the day
+        for j in range(min(replan_steps, len(steps))):
+            t = t0 + j
+            pv_load = min(pv[t], load[t])
+            s, d = pv[t] - pv_load, load[t] - pv_load
+            room = max(battery.e_max - e, 0.0) / device.eta_charge
+            ch = min(s, p_step, room) if safety * remaining[j] <= room + 1e-9 else 0.0
+            e += ch * device.eta_charge
+            pv_exp = min(s - ch, cap_step)
+            dis = device.ac_to_deliver(min(d, p_step), max(e - battery.e_min, 0.0))
+            e -= device.discharge_dc_kwh(dis)
+            idle = ch <= 1e-12 and dis <= 1e-12
+            out[t] = [pv_load, ch, pv_exp, s - ch - pv_exp, dis, 0.0, d - dis, 0.0, e, standby if idle else 0.0]
+    return pd.DataFrame(out, index=df.index, columns=[*FLOW_COLUMNS, "standby"])

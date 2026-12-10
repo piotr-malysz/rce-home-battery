@@ -273,6 +273,49 @@ def naumann_life(soc, step_s: float, temperature_c, years: float, degradation_sc
                          "calendar_loss": calendar})
 
 
+def naumann_soc_stress(soc) -> np.ndarray:
+    """g(s) = k_SoC(s)^2, the SoC part of the squared calendar stress in ``naumann_life``."""
+    s = np.asarray(soc, dtype=float)
+    return (NAUMANN["c_soc"] * (s - 0.5) ** 3 + NAUMANN["d_soc"]) ** 2
+
+
+def calendar_cost_lines(capacity_kwh: float, replacement_cost_per_kwh: float, soc_min: float = 0.05,
+                        soc_max: float = 1.0, temperature_c: float = 20.0, years: float = 10.0,
+                        soc_ref: float = 0.35, end_of_life_fade: float = 0.20, step_s: float = 900.0,
+                        scale: float = 1.0, grid: float = 0.05) -> list[tuple[float, float]]:
+    """Calendar ageing cost of holding energy, for the optimiser (PLAN.md, "C5"): lines (a, b) such that the cost of
+    one step with E kWh stored is max_j (a_j + b_j E), PLN per step.
+
+    In ``naumann_life`` the calendar loss after the life L is C = sqrt(sum (k_T k_SoC)^2 dt). With a one-year path
+    repeated over ``years``, one step at SoC s changes the annual ageing cost (K c_repl / fade_eol x C / years) by
+    A g(s), g = k_SoC^2, A = (K c_repl / fade_eol) k_T dt / (2 sqrt(L g(soc_ref))). The LP needs a convex cost, so g is
+    replaced by its lower convex envelope on a ``grid`` of SoC from ``soc_min`` to ``soc_max``. ``scale`` multiplies
+    the whole cost. Self-heating is left out (``temperature_c`` is the room)."""
+    p = NAUMANN
+    k_t = p["k_ref"] * np.exp(-p["ea"] / _R_GAS * (1.0 / (temperature_c + 273.15) - 1.0 / (p["t_ref_c"] + 273.15)))
+    life_s = years * 365.0 * 86400.0
+    a_coef = scale * capacity_kwh * replacement_cost_per_kwh / end_of_life_fade * k_t * step_s / (
+        2.0 * np.sqrt(life_s * float(naumann_soc_stress(soc_ref))))
+    s = np.round(np.arange(soc_min, soc_max + 1e-9, grid), 6)
+    if s[-1] < soc_max - 1e-9:
+        s = np.r_[s, soc_max]
+    y = naumann_soc_stress(s)
+    hull: list[tuple[float, float]] = []
+    for pt in zip(s, y):
+        while len(hull) >= 2:
+            (x1, y1), (x2, y2) = hull[-2], hull[-1]
+            if (x2 - x1) * (pt[1] - y1) - (y2 - y1) * (pt[0] - x1) <= 0:
+                hull.pop()
+            else:
+                break
+        hull.append(pt)
+    lines = []
+    for (x1, y1), (x2, y2) in zip(hull, hull[1:]):
+        m = (y2 - y1) / (x2 - x1)
+        lines.append((float(a_coef * (y1 - m * x1)), float(a_coef * m / capacity_kwh)))
+    return lines
+
+
 def simulate_life(soc, step_s: float, temperature_c, years: float, model: str = "naumann_lfp",
                   degradation_scalar: float = 1.0) -> pd.DataFrame:
     """Capacity history of any model in ``AGEING_MODELS`` (columns as in ``blast_life``)."""

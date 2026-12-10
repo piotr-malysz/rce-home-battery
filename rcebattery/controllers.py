@@ -130,12 +130,15 @@ def _lp_window(
     terminal_value: float = 0.0,
     dis_exp_max: np.ndarray | None = None,
     build_only: bool = False,
+    calendar_lines: list[tuple[float, float]] | None = None,
 ):
     """Solve one window. Variables per step, in FLOW_COLUMNS order (built with array operations).
 
     ``terminal_value`` credits each kWh left in the battery at the end of the window (PLN/kWh); ``dis_exp_max``
-    caps battery export per step (kWh), e.g. zero where exporting is not allowed. ``build_only`` returns the LP
-    (c, a_eq, b_eq, a_ub, b_ub, lower, upper) instead of solving it, for stacking scenarios."""
+    caps battery export per step (kWh), e.g. zero where exporting is not allowed. ``calendar_lines`` = [(a, b), ...]
+    adds a convex cost of holding energy, max_j (a_j + b_j soc) PLN per step, through one extra variable per step
+    (``ageing.calendar_cost_lines``). ``build_only`` returns the LP (c, a_eq, b_eq, a_ub, b_ub, lower, upper)
+    instead of solving it, for stacking scenarios (without calendar lines only)."""
     n = len(pv)
     k = len(FLOW_COLUMNS)
     PV_LOAD, PV_CH, PV_EXP, CURT, DIS_LOAD, DIS_EXP, IMP, GRID_CH, SOC = range(k)
@@ -194,9 +197,33 @@ def _lp_window(
     if dis_exp_max is not None:
         hi[:, DIS_EXP] = np.minimum(hi[:, DIS_EXP], dis_exp_max)
     lp = (c.ravel(), a_eq, b_eq, a_ub, b_ub, lb.ravel(), hi.ravel())
+    if calendar_lines:
+        if build_only:
+            raise ValueError("calendar_lines cannot be stacked into scenarios")
+        lp = _with_calendar(lp, n, k, SOC, calendar_lines)
+        return solve_lp(*lp)[: n * k].reshape(n, k)
     if build_only:
         return lp
     return solve_lp(*lp).reshape(n, k)
+
+
+def _with_calendar(lp, n: int, k: int, soc_col: int, lines: list[tuple[float, float]]):
+    """Add z_t >= a_j + b_j soc_t for every line j and step t, with z_t >= 0 costed at 1 (epigraph of a convex,
+    positive cost)."""
+    c, a_eq, b_eq, a_ub, b_ub, lb, ub = lp
+    m = len(lines)
+    t = np.arange(n)
+    rows = (t[:, None] * m + np.arange(m)[None, :]).ravel()  # one row per step and line
+    soc_cols = np.repeat(t * k + soc_col, m)
+    z_cols = n * k + np.repeat(t, m)
+    slopes = np.tile([b for _, b in lines], n)
+    a_cal = sparse.csr_matrix((np.r_[slopes, -np.ones(n * m)], (np.r_[rows, rows], np.r_[soc_cols, z_cols])),
+                              shape=(n * m, n * k + n))
+    b_cal = -np.tile([a for a, _ in lines], n)
+    a_ub = sparse.vstack([sparse.hstack([a_ub, sparse.csr_matrix((a_ub.shape[0], n))]), a_cal]).tocsr()
+    a_eq = sparse.hstack([a_eq, sparse.csr_matrix((a_eq.shape[0], n))]).tocsr()
+    return (np.r_[c, np.ones(n)], a_eq, b_eq, a_ub, np.r_[b_ub, b_cal], np.r_[lb, np.zeros(n)],
+            np.r_[ub, np.full(n, np.inf)])
 
 
 def solve_lp(c, a_eq, b_eq, a_ub, b_ub, lb, ub) -> np.ndarray:

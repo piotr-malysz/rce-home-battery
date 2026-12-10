@@ -889,6 +889,155 @@ def write_c4(res: dict, stage1: dict, stage2: dict, out_dir: Path, dev_table: st
     (out_dir / "summary.md").write_text(summary_c4(res, stage1, stage2, dev_table))
 
 
+# --- C5: calendar ageing priced in the plan; C1d, delayed charging by rule (PLAN.md, "C5") ---------------------------
+
+def c5_options(options: dict, cfg: Config = Config()) -> dict:
+    """``mpc.c3_mpc`` keyword arguments for a C5 variant: C3b's export floor, plus the calendar cost
+    (``calendar_scale``, 1 = as derived, 0 = none) and ``charge_free``."""
+    from .ageing import calendar_cost_lines
+
+    opts = {k: v for k, v in options.items() if k != "calendar_scale"}
+    opts.setdefault("export_floor", cfg.energy_price + cfg.distribution + cfg.wear_cost(HEADLINE))
+    scale = float(options.get("calendar_scale", 0.0))
+    if scale > 0:
+        opts["calendar_lines"] = calendar_cost_lines(cfg.battery_kwh, cfg.replacement_cost_per_kwh,
+                                                     soc_min=cfg.soc_min, scale=scale)
+    return opts
+
+
+C5_CONTROLLERS = ("C1", "C3b", "C5", "C1d")
+
+
+def run_household_c5(name: str, df: pd.DataFrame, pv_forecast, options: dict, cfg: Config = Config()):
+    """C0, C1, C3b, C5 and C1d on one household of the test sample (median device): runs, ageing (all seven model
+    combinations) and weekly values."""
+    from .mpc import c1_delayed, c3_mpc
+
+    annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
+    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
+                      soc_initial=cfg.soc_min)
+    tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
+    rules = NetBillingRules()
+    imp_p = tariff.marginal_price(df.index).to_numpy(float)
+    wear = cfg.wear_cost(HEADLINE)
+    win = _window(df.index)
+    first = int(np.argmax(win))
+    dev = DEVICES[EVAL_DEVICE]
+    runs, ageing, weekly = [], [], []
+    for sizing in cfg.pv_sizings:
+        kwp = round(sizing * annual_mwh, 1)
+        d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
+        site = Site(export_cap_kw=kwp)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+
+        def add(label, flows, base=base, d=d):
+            sc = _score(d, flows, tariff, rules)
+            lam_m = sc.pop("_lambda_by_month")
+            runs.append({**base, "controller": label, "device": EVAL_DEVICE if label != "C0" else "-", **sc})
+            weekly.append({**base, "controller": label,
+                           "weeks": _weekly_value(d, flows, lam_m, imp_p, win).round(4).tolist()})
+            if label != "C0":
+                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh
+                ageing.extend({**base, "controller": label, "device": EVAL_DEVICE, **r}
+                              for r in _ageing(flows, win, battery.capacity_kwh, soc0, ALL_COMBOS))
+            return lam_m.fillna(1.0)
+
+        add("C0", no_battery(d, site))
+        lam_c1 = add("C1", greedy(d, battery, site, dev))
+        add("C3b", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **c5_options({}, cfg)))
+        add("C5", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **c5_options(options, cfg)))
+        add("C1d", c1_delayed(d, battery, site, dev, pv_forecast, kwp))
+    c0 = {r["pv_sizing"]: r["cost_pln"] for r in runs if r["controller"] == "C0"}
+    for r in runs:
+        r["saving_pln"] = c0[r["pv_sizing"]] - r["cost_pln"]
+    return runs, ageing, weekly
+
+
+def _job_c5(args):
+    return run_household_c5(*args)
+
+
+def run_c5(inputs: dict[str, pd.DataFrame], pv_forecast, options: dict, sample: list[str], cfg: Config = Config(),
+           workers: int = 2) -> dict:
+    jobs = [(name, inputs[name], pv_forecast, options, cfg) for name in sample]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_job_c5, jobs))
+    runs = pd.DataFrame([r for rs, _, _ in results for r in rs])
+    ageing = pd.DataFrame([a for _, ag, _ in results for a in ag])
+    weekly = pd.DataFrame([w for _, _, wk in results for w in wk])
+    valued, _ = economics(runs, ageing, cfg)
+    return {"runs": runs, "ageing": valued, "weekly": weekly, "config": cfg, "options": options, "sample": sample}
+
+
+def summary_c5(res: dict, stage1: dict, dev_table: str = "") -> str:
+    """C5 and C1d on the test sample: H6 (C5 - C3b) and the other differences, net of ageing."""
+    sample, cfg = res["sample"], res["config"]
+
+    def head(a):
+        a = a[a["household"].isin(sample) & (a["device"] == EVAL_DEVICE)]
+        return a[(a["model"] == HEADLINE[0]) & (a["scenario"] == HEADLINE[1])]
+
+    h_new = head(res["ageing"])
+    h_star = head(stage1["ageing"][stage1["ageing"]["controller"] == "Cstar_head"])
+    out = []
+    for z in cfg.pv_sizings:
+        piv = pd.concat([h_new, h_star])
+        piv = piv[piv["pv_sizing"] == z].pivot_table(index="household", columns="controller", values="net_value_pln")
+        rows = []
+        for a, b in (("C5", "C3b"), ("C5", "C1"), ("C3b", "C1"), ("C1d", "C1")):
+            med, lo, hi = weekly_block_bootstrap(res["weekly"], piv, a, b, z)
+            g = piv[a] - piv[b]
+            rows.append({"difference": f"{a} - {b}" + (" (H6)" if (a, b) == ("C5", "C3b") else ""),
+                         "median, PLN/yr": f"{med:,.0f}", "95 % interval": f"{lo:,.0f} to {hi:,.0f}",
+                         "households better off": f"{(g > 0).mean():.0%}"})
+        shares = {c: ((piv[c] - piv["C1"]) / (piv["Cstar_head"] - piv["C1"])).median() for c in ("C3b", "C5", "C1d")}
+        r = res["runs"][(res["runs"]["pv_sizing"] == z) & res["runs"]["controller"].isin(C5_CONTROLLERS)]
+        beh = r.groupby("controller")[["saving_pln", "battery_export_kwh", "export_kwh", "import_kwh"]].median()
+        ah = h_new[h_new["pv_sizing"] == z].groupby("controller")[["efc_per_year", "mean_soc", "fade_pp_per_year",
+                                                                   "calendar_share", "ageing_cost_pln",
+                                                                   "net_value_pln"]].median()
+        beh = beh.join(ah).reindex(list(C5_CONTROLLERS)).round(2).reset_index()
+        a_all = res["ageing"][res["ageing"]["pv_sizing"] == z]
+        cmp = []
+        for (model, scen), grp in a_all.groupby(["model", "scenario"]):
+            p = grp.pivot_table(index="household", columns="controller", values="net_value_pln")
+            d5, dd = p["C5"] - p["C3b"], p["C1d"] - p["C1"]
+            cmp.append({"model": model, "scenario": scen, "C5 - C3b": round(float(d5.median())),
+                        "C5 better off": f"{(d5 > 0).mean():.0%}", "C1d - C1": round(float(dd.median())),
+                        "C1d better off": f"{(dd > 0).mean():.0%}", "C5 net value": round(float(p["C5"].median()))})
+        out.append(f"""## PV {z:g} kWp per MWh of annual load
+
+{_md(pd.DataFrame(rows))}
+Share of C*'s gain over C1: C5 {shares['C5']:.0%}, C3b {shares['C3b']:.0%}, C1d {shares['C1d']:.0%}.
+
+Behaviour (median over households; headline ageing):
+
+{_md(beh, "{:,.2f}")}
+Differences by ageing model and scenario (median over households, PLN/yr):
+
+{_md(pd.DataFrame(cmp))}
+""")
+    opts = ", ".join(f"{k}={v}" for k, v in res["options"].items())
+    return f"""# C5 and C1d on the test period (scored once): H6
+
+C5 = C3b with the calendar ageing cost of holding energy in the plan ({opts}); chosen on the development run
+(results/c5_dev) by the rule registered in PLAN.md. C1d = C1 with forecast-based delayed charging (safety 0.8).
+Run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to {REPORT[1]}), median device, headline
+ageing ({HEADLINE[0]}, {HEADLINE[1]}); C1 and C3b rerun alongside for the weekly series; C* from stage 1.
+Intervals: weekly block bootstrap, 53 one-week blocks drawn jointly for all households, 2 000 replicates, interval
+of the median over households. **H6:** C5 earns more net value than C3b after headline ageing.
+
+""" + "".join(out) + dev_table
+
+
+def write_c5(res: dict, stage1: dict, out_dir: Path, dev_table: str = "") -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    res["runs"].round(4).to_csv(out_dir / "runs.csv", index=False)
+    res["ageing"].round(5).to_csv(out_dir / "ageing.csv", index=False)
+    res["weekly"].to_json(out_dir / "weekly.json", orient="records")
+    (out_dir / "summary.md").write_text(summary_c5(res, stage1, dev_table))
+
+
 # --- H3: capacity sweep (PLAN.md, "H3: capacity sweep, design") ------------------------------------------------------
 
 H3_CAPACITIES = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 20.0)
