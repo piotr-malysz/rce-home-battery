@@ -368,6 +368,28 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## NPV with residual value, design (fixed 2026-12-10, 20:14, before any residual-value calculation)
+
+Why: the 10-year NPV credits nothing for the life left in the battery at year 10, and within 10 years no battery is
+replaced. So a controller that ages the battery more slowly gains almost nothing in the NPV, while the net-value
+metric prices fade at replacement cost (results/c1d). This sensitivity puts the remaining life into the NPV. It is
+accounting only, on the cached runs, with no new simulation.
+- **Residual value:** at the horizon, the battery's usable life left above the replacement threshold, valued
+  linearly: R = p_repl x K x max(SoH_end - 0.8, 0) / 0.2, discounted from year 10. SoH_end comes from the fade path
+  since the last replacement. p_repl follows each framework's own replacement price: 70 % of the capex per kWh in the
+  H3 framework (capex c K), and v (1 - 0.03)^10 in the cost framework (F + v K, as the "residual value" finance
+  variant already in `Finance`).
+- **Reported, against the same numbers without residual value:**
+  1. median break-even price on the H3 sweeps (fade valued and proportional, 10 years, with and without PME2): C1
+     and C1d on the 74 households, C3b on the 25 of the test sample; K* at 1 500 and 3 000 PLN/kWh;
+  2. the 10 kWh options against the cheapest tariff without a battery (C1, C1d and C3b on G11; C3b-g and C1d on
+     G12): median NPV in each cost scenario, and the break-even battery price with F = 2 000 and 8 000;
+  3. H5 re-read (C1, G11, 10 kWh, median cost, no subsidy).
+- No hypothesis is re-tested; earlier result files stay as they are, and this goes to results/residual/.
+- **Prior expectation:** after 10 years C1 keeps about 82 % of capacity and C1d about 84 %, so the residual is small
+  at 0.10-0.18 of the life above threshold. Break-even prices should rise by about 5-10 %, C1d's lead over C1 should
+  widen, and nothing should pay at market prices.
+
 ## C1d across capacity, tariffs and cost: result (2026-12-10, 20:12)
 
 results/c1d/ (`rcebat c1d`, about 70 minutes on two cores). Headline ageing, PV 1.0 first, 1.5 in brackets.
