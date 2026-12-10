@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); C5 (calendar ageing priced in the plan) and C1d (delayed charging) tested once (H6), C1d also across capacity, tariffs and cost; NPV with residual value as a sensitivity; capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); C5 (calendar ageing priced in the plan) and C1d (delayed charging) tested once (H6), C1d also across capacity, tariffs and cost; NPV with residual value as a sensitivity; G11 and G12 per operator with their zone layouts; capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -111,6 +111,17 @@ imports fall in high-price hours and the regulated tariff is set below the marke
 is G12 with grid charging at the night rate, but it still loses about 230 PLN a year once ageing is priced (PV 1.0).
 10 kWh breaks even at about 630 PLN/kWh, or 900 with PME2. See results/tariffs/summary.md.
 
+## G12 per operator, in short
+
+Each of the five operators with its own 2026 rates, its seller's prices and its G12 zones (results/operators/summary.md).
+G12 is the cheapest tariff without a battery in every area for every household, and G12 with night-rate grid
+charging is the best battery option everywhere. The operator matters more than the zone layout. In the PGE and
+Energa areas, where the G12 day price is highest, 10 kWh loses about 90 PLN a year net of ageing and breaks even near
+720 PLN/kWh (1 030 with PME2). In the Tauron, Enea and Stoen areas it loses 290-360 and breaks even at 540-580. PGE's
+seasonal afternoon hours change almost nothing. Meter clocks kept on winter time, as the operator tariffs set them,
+shift the summer zones by an hour: that raises the bill without a battery by about 50 PLN a year and improves the
+battery's net gain by about 55.
+
 ## Cost scenarios, in short
 
 With installed cost split into a fixed part (inverter, installation) and a per-kWh part, the fixed part decides. If
@@ -119,7 +130,7 @@ without PME2. A budget battery at about 700 PLN/kWh, added to PV that already ha
 the median household only with PME2, on G12 with grid charging. At median and high 2026 prices nothing pays. See
 results/costs/summary.md.
 
-Next: G12 zone layouts per operator, the write-up of the results.
+Next: the write-up of the results.
 
 ## Usage
 
@@ -137,6 +148,7 @@ PYTHONPATH=. python analysis/c5_dev.py 2           # C5 variants and C1d on the 
 rcebat c5 --htw-zip path/to/csv_1min.zip --options '{"calendar_scale": 1.0}'   # C5 and C1d, H6, about an hour
 rcebat c1d --htw-zip path/to/csv_1min.zip  # C1d across capacity, tariffs and cost, about 70 minutes (resumes from the caches)
 rcebat residual                             # NPV with residual value over the cached runs (seconds)
+rcebat operators --htw-zip path/to/csv_1min.zip   # G11 and G12 per operator and zone-layout tests, about 3 h 15 min
 rcebat h3 --htw-zip path/to/csv_1min.zip   # capacity sweep and H3, about 3 h on two cores (resumes from data/cache_h3)
 rcebat spread --htw-zip path/to/csv_1min.zip   # question 3: spread scaled to 75 and 50 %, about 3 h (resumes from data/cache_spread)
 rcebat tariffs --htw-zip path/to/csv_1min.zip  # G12 and dynamic import tariffs, about 1.5 h (resumes from data/cache_tariffs)

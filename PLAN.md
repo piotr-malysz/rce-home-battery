@@ -368,6 +368,35 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## G12 per operator: result (2026-12-10, 23:38)
+
+results/operators/ (`rcebat operators`, about 3 h 15 min on two cores). 25 test households, PV 1.0 first, 1.5 in
+brackets; PLN/yr, medians.
+
+| operator | G12 saves vs G11 (no battery) | best option | its net gain | break-even of 10 kWh, PLN/kWh (with PME2) |
+|---|---|---|---|---|
+| PGE | 289 [298] | C3b-g G12 | -86 [-349] | 720 (1 030) [580 (830)] |
+| Energa | 272 [282] | C3b-g G12 | -99 [-362] | 720 (1 030) [580 (830)] |
+| Stoen | 223 [225] | C3b-g G12 | -362 [-590] | 540 (770) [430 (620)] |
+| Tauron | 192 [201] | C3b-g G12 | -310 [-537] | 570 (820) [470 (670)] |
+| Enea | 182 [211] | C3b-g G12 | -286 [-566] | 580 (830) [430 (620)] |
+
+- **G12 is the cheapest tariff without a battery in every area, for every household,** and G12 with grid charging
+  (C3b-g) is the best battery option for every household in every area. The earlier mean-rate result holds.
+- **The operator matters more than the layout.** In the PGE and Energa areas the battery comes closest to paying:
+  -86 and -99 PLN/yr net, with break-even near 720 PLN/kWh, or 1 030 with PME2. In the Tauron, Enea and Stoen areas
+  it loses 290-360 and breaks even at 540-580. The reason is the G12 day price the battery displaces: 1.25 PLN/kWh
+  in total for PGE and Energa, against 1.03-1.11 elsewhere. The day-night spread that grid charging earns is
+  0.62-0.64 there, against 0.38-0.53 elsewhere. Stoen has the narrowest, because E.ON's night energy price is high.
+- **Layout:** PGE's seasonal afternoon hours change almost nothing on mean rates (bill -8, C3b-g net +2).
+- **Clock basis:** with meter clocks on winter time, the summer zones run one hour later on the local clock. The bill
+  without a battery rises by 48 PLN/yr (more evening hours at the day rate), and the battery's net gain improves by
+  55 (-172 instead of -227), because it covers those hours.
+- Against the prior expectation: the margin of G12 over G11 is smallest for Enea and Tauron, not Stoen. Layout and
+  clock moved the bill by tens of PLN, as expected.
+- Nothing pays at 1 500-3 000 PLN/kWh in any area, though in the PGE and Energa areas PME2 brings the break-even to
+  about 1 030 PLN/kWh.
+
 ## G12 per operator, design (fixed 2026-12-10, 20:21, before any operator run)
 
 Why: the tariff runs used one G12 zone layout and rates averaged over operators and sellers. A household buys from
