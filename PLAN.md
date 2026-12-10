@@ -368,6 +368,46 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## G12 per operator, design (fixed 2026-12-10, 20:21, before any operator run)
+
+Why: the tariff runs used one G12 zone layout and rates averaged over operators and sellers. A household buys from
+its operator's area, so here each of the five operators gets its own tariff. Sources are the 2026 operator tariffs
+and 2026 seller tariffs, checked on 2026-12-10.
+- **Zone layouts (night zone):**
+  - Tauron, Energa and Stoen: 13-15 and 22-6 all year (Tauron and Energa 2026 tariff extracts; Stoen 2025 extract
+    and the E.ON 2026 seller tariff, because the text of Stoen's 2026 tariff could not be read unambiguously);
+  - Enea: the tariff sets 8 hours within 22-7 and 2 within 13-17, and leaves the clock hours to the operator; 13-15
+    and 22-6 is taken, the hours sources report;
+  - PGE: 13-15 and 22-6 from October to March, 15-17 and 22-6 from April to September.
+- **Clock basis:** the operator tariffs (Tauron, Enea and Stoen, checked) set meter clocks to winter time and do not
+  change them in summer, unless the meter switches zones itself. Main runs use local clock time, as before. A
+  sensitivity puts the zones on winter time, so in summer they fall one hour later on the local clock.
+- **Rates, gross PLN/kWh:** energy = (seller's net price + excise 0.005) x 1.23. E.ON's prices already include
+  excise. Distribution = the operator's variable network rate + quality 0.0408, RES 0.0090 and cogeneration 0.0037.
+
+  | operator (seller) | G11 energy | G11 network | G12 energy day / night | G12 network day / night |
+  |---|---|---|---|---|
+  | PGE (PGE Obrót) | 0.6187 | 0.43 | 0.7018 / 0.4635 | 0.4937 / 0.0941 |
+  | Tauron (Tauron Sprzedaż) | 0.6175 | 0.3031 | 0.6740 / 0.5141 | 0.3494 / 0.0686 |
+  | Enea (Enea) | 0.6187 | 0.3021 | 0.7170 / 0.4205 | 0.3418 / 0.1123 |
+  | Energa (Energa Obrót) | 0.6175 | 0.4287 | 0.7182 / 0.4678 | 0.4728 / 0.1017 |
+  | Stoen (E.ON Polska) | 0.6212 | 0.2881 | 0.6635 / 0.5283 | 0.3130 / 0.0683 |
+
+  G11 energy uses the sellers' G11 prices of 497-498 PLN/MWh net, as reported to the nearest PLN/MWh. PGE's G11
+  network rate is known only to 0.01, from a secondary source.
+- **Runs:** 25 test households, both PV sizings, 10 kWh / 5 kW, median device, headline wear and ageing. For each
+  operator: G11 with C0, C1, C1d and C3b (export floor = import price + wear), and G12 with C0, C1, C1d and C3b-g.
+  C3b on G12 is left out; it was best for one household of 25. Layout isolation at PV 1.0, mean rates, with C0, C1,
+  C1d and C3b-g: (a) PGE's seasonal layout; (b) the standard layout on winter-time clocks. These are compared with
+  the standard layout of the earlier tariff run.
+- **Reported:** per operator, the bill without a battery on G11 and G12 and which is cheaper; for each option, the
+  gain against the household's cheapest no-battery tariff in its area, net of headline ageing; the best option per
+  household; and the break-even price of 10 kWh for the best option (fade proportional, 10 years, with and without
+  PME2). The layout effect is (a) and (b) against the standard layout.
+- **Prior expectation:** G12 stays the cheapest tariff without a battery in every area, though the margin is
+  smallest for Stoen, where E.ON's night energy price is high. C3b-g on G12 stays the best battery option. Layout
+  and clock basis move the bill by a few tens of PLN a year.
+
 ## NPV with residual value: result (2026-12-10, 20:17)
 
 results/residual/ (`rcebat residual`, seconds; cached runs only). Headline ageing, PV 1.0 first, 1.5 in brackets.
