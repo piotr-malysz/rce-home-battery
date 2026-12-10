@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); capacity sweep 0-20 kWh (H3).** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); capacity sweep 0-20 kWh (H3); spread compression (question 3).** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -75,7 +75,14 @@ price at which a battery pays but does not shrink the battery: saving flattens w
 is worth oversizing. Only the conventional "saving x state of health" valuation makes the optimum smaller. See
 results/h3/summary.md.
 
-Next: 2026 distribution tariffs, replacement cost scenarios, spread compression, the walk-forward backtest.
+## Spread compression, in short
+
+If storage halves the intra-day RCE spread, the forecast-driven controller's gain over self-consumption falls from
+about 350 to about 140 PLN a year (10 kWh, PV 1.0), roughly in proportion, and what is left comes from slower calendar
+ageing rather than the bill. The price at which a battery pays falls from about 1 070 to about 510 PLN/kWh, below
+plain self-consumption's. No capacity pays at market prices in any scenario. See results/spread/summary.md.
+
+Next: 2026 distribution tariffs (G12 and dynamic tariffs), replacement cost scenarios, the walk-forward backtest.
 
 ## Usage
 
@@ -90,6 +97,7 @@ rcebat c3b --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.21}'   #
 PYTHONPATH=. python analysis/c4_dev.py 2           # C4 variants on the development period
 rcebat c4 --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.2079, "pv_quantile": 0.25, "load_quantile": 0.75}'   # C4, H1 and H2, about 50 minutes
 rcebat h3 --htw-zip path/to/csv_1min.zip   # capacity sweep and H3, about 3 h on two cores (resumes from data/cache_h3)
+rcebat spread --htw-zip path/to/csv_1min.zip   # question 3: spread scaled to 75 and 50 %, about 3 h (resumes from data/cache_spread)
 pytest
 ruff check .
 ```

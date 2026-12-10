@@ -68,3 +68,18 @@ def test_optimum_ties_to_the_smaller_capacity_and_pme2_steps_at_10_kwh():
     assert sub.loc["subsidy", "npv_opt"] == pytest.approx(2200.0 - 3000.0 + pme2_subsidy(3000.0, 10.0))
     be = tab.break_even().set_index("household")["break_even"]
     assert be["pays"] == 390.0 and be["never"] == 0.0  # 1000 / 2.5 = 400 only breaks even, so 390 is the last
+
+
+def test_compress_spread_keeps_the_daily_mean_and_scales_every_difference():
+    from rcebattery.evaluate import compress_spread
+
+    idx = pd.date_range("2026-06-01", periods=3 * 96, freq="15min", tz="Europe/Warsaw")
+    rng = np.random.default_rng(3)
+    rce = pd.Series(rng.normal(0.4, 0.3, idx.size), index=idx)
+    c = compress_spread(rce, 0.5)
+    day = idx.normalize()
+    assert np.allclose(c.groupby(day).mean(), rce.groupby(day).mean())
+    for d in day.unique():
+        a, b = rce[day == d], c[day == d]
+        assert np.allclose(b - b.mean(), 0.5 * (a - a.mean()))
+    assert np.allclose(compress_spread(rce, 1.0), rce)

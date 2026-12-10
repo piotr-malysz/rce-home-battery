@@ -5,6 +5,7 @@
 ``rcebat backtest``    stage 1 backtest on quarter-hour RCE (needs the HTW zip; fetches PSE and Open-Meteo).
 ``rcebat backtest2``, ``c3b``, ``c4``  stage 2 and the revised controllers, scored once on the test sample.
 ``rcebat h3``          capacity sweep 0-20 kWh (C1 on all households, C3b on the test sample) and the H3 test.
+``rcebat spread``      question 3: the RCE spread scaled down by 25 and 50 %, on the test sample.
 """
 
 from __future__ import annotations
@@ -117,8 +118,38 @@ def main(argv: list[str] | None = None) -> None:
     h3.add_argument("--cache", type=Path, default=Path("data/cache_h3"), help="one pickle per household and controller")
     h3.add_argument("--out", type=Path, default=Path("results/h3"))
     h3.add_argument("--run-only", action="store_true", help="fill the cache, write nothing")
+    sp = sub.add_parser("spread", help="question 3: RCE spread scaled down by 25 and 50 percent, test sample")
+    sp.add_argument("--htw-zip", type=Path, required=True)
+    sp.add_argument("--workers", type=int, default=2)
+    sp.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
+    sp.add_argument("--h3-cache", type=Path, default=Path("data/cache_h3"), help="baseline C1 and C3b runs")
+    sp.add_argument("--cache", type=Path, default=Path("data/cache_spread"))
+    sp.add_argument("--out", type=Path, default=Path("results/spread"))
+    sp.add_argument("--run-only", action="store_true", help="fill the cache, write nothing")
     args = parser.parse_args(argv)
-    if args.cmd == "h3":
+    if args.cmd == "spread":
+        import pandas as pd
+
+        from . import evaluate
+        from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
+        from .mpc import PvForecaster, previous_runs
+
+        prices = rce(*evaluate.PERIOD)
+        weather = open_meteo_tilted(evaluate.LAT, evaluate.LON, *evaluate.PERIOD)
+        pv = hold_steps(pv_from_weather(weather, scale=evaluate.PV_SCALE), prices.index)
+        fc = PvForecaster.build(previous_runs(CACHE / "open-meteo" / "prevruns_52.23_21.01_t35_az0.json"), pv,
+                                prices.index, evaluate.PV_SCALE)
+        sample = list(pd.read_csv(args.stage2 / "c3_sample.csv")["household"])
+        inputs = evaluate.build_inputs(htw_households(args.htw_zip)[sample], prices, pv)
+        jobs = [(h, f, evaluate.SPREAD_CAPACITIES, True) for f in evaluate.SPREAD_FACTORS for h in sample]
+        jobs += [(h, 1.0, (10.0,), False) for h in sample]
+        res = evaluate.run_spread(inputs, fc, jobs, args.cache, workers=args.workers)
+        if not args.run_only:
+            res["sample"] = sample
+            res["baseline"] = evaluate.run_h3({}, None, [(h, c) for h in sample for c in ("C1", "C3b")], args.h3_cache)
+            evaluate.write_spread(res, args.out)
+            print((args.out / "summary.md").read_text())
+    elif args.cmd == "h3":
         import pandas as pd
 
         from . import evaluate

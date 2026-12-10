@@ -367,6 +367,35 @@ scenarios scale the evening-minus-midday spread down by 25 % and 50 %.
 - **Deviation, for compute:** capacities only up to 10 kWh. The baseline break-even is recomputed on the same four
   capacities, so the scenarios compare like with like.
 
+## Spread compression (question 3): result (2026-12-10, 12:52)
+
+results/spread/ (`rcebat spread`, about 2 h 40 min on two cores). The first launch was stopped after 30 minutes: a
+mislabelled job made the main process fail on its first result, and nothing from it was kept. The baseline
+reproduces the H3 sweep (C1 at 10 kWh identical) and stage 1's C* to within 0.5 PLN/yr. Medians over the 25
+households, 10 kWh, PLN/yr, spread 100 % / 75 % / 50 %:
+
+| | PV 1.0 | PV 1.5 |
+|---|---|---|
+| C3b - C1, net of ageing | +347 / +245 / +143 | +213 / +215 / +199 |
+| C* - C1, net of ageing | +389 / +259 / +144 | +261 / +211 / +192 |
+| C1 bill saving | 739 / 653 / 648 | 738 / 557 / 496 |
+| break-even C3b, fade valued (PLN/kWh) | 1 070 / 770 / 510 | 960 / 580 / 460 |
+| break-even C1, fade valued (PLN/kWh) | 580 / 520 / 610 | 720 / 510 / 440 |
+
+- **The value of control scales with the spread at PV 1.0:** C3b's gain over self-consumption falls by 29 % and 59 %,
+  in step with perfect foresight's, of which C3b keeps 89-97 %. At half the spread, C3b's bill saving (604) is below
+  C1's (648), so its whole lead is slower calendar ageing (mean SoC 0.31 against 0.48). It still forfeits deposit
+  (289 PLN/yr) because it plans on C1's deposit values. At PV 1.5 the gain hardly moves. C* plans with cycle wear
+  only, not calendar ageing, so net of ageing C3b can match or beat it there.
+- **Self-consumption loses too:** a higher midday price makes the stored kWh worth less as an export forgone. At
+  half the spread the no-battery household's credit starts to exceed what its purchases use (deposit value 0.94),
+  which props C1 up at PV 1.0, most for small batteries (2.5 kWh saves 213 PLN/yr against 136).
+- **Break-even:** with half the spread the forecast-driven controller no longer raises the price a battery can bear
+  above plain self-consumption (510 against 610 PLN/kWh at PV 1.0).
+- **No capacity pays at 1 500-3 000 PLN/kWh in any scenario,** with or without PME2.
+- **Answer to question 3:** the economic verdict is robust to spread compression and only gets firmer. The value of
+  forecast-driven control is not: at PV 1.0 it shrinks roughly in proportion to the spread.
+
 ## H3: capacity sweep, design (fixed 2026-12-10, 06:07, before any sweep run)
 
 H3 as registered: the NPV-optimal capacity with ageing priced is smaller than without (question 2: which capacity

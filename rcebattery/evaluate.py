@@ -1290,7 +1290,7 @@ def run_household_spread(name: str, df: pd.DataFrame, pv_forecast, factor: float
 
 
 def _job_spread(args):
-    return args[0], args[2], run_household_spread(*args)
+    return args[0], args[3], run_household_spread(*args)  # (name, df, forecast, factor, ...)
 
 
 def run_spread(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[str, float, tuple, bool]], cache: Path,
@@ -1318,3 +1318,107 @@ def run_spread(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[st
         runs.extend(r)
         paths.extend(p)
     return {"runs": pd.DataFrame(runs), "paths": pd.DataFrame(paths), "config": cfg}
+
+
+def _net_at(runs: pd.DataFrame, paths: pd.DataFrame, cap: float, cfg: Config = Config()) -> pd.DataFrame:
+    """Net value (saving less headline ageing cost, as for H1) per household, sizing, factor and controller at one
+    capacity."""
+    keys = ["household", "pv_sizing", "spread_factor", "controller"]
+    p = paths[(paths["capacity_kwh"] == cap) & (paths["model"] == HEADLINE[0]) & (paths["scenario"] == HEADLINE[1])]
+    r = runs[runs["capacity_kwh"] == cap]
+    m = r[keys + ["saving_pln", "battery_export_kwh"]].merge(p[keys + ["fade_pp_per_year", "efc_per_year"]], on=keys)
+    m["ageing_cost_pln"] = cap * cfg.replacement_cost_per_kwh * m["fade_pp_per_year"] / 100.0 / cfg.end_of_life_fade
+    m["net_value_pln"] = m["saving_pln"] - m["ageing_cost_pln"]
+    return m
+
+
+def summary_spread(res: dict, cfg: Config = Config()) -> str:
+    sample = res["sample"]
+    caps = set(SPREAD_CAPACITIES)
+    base = res["baseline"]
+    b_runs = base["runs"][base["runs"]["household"].isin(sample) & base["runs"]["capacity_kwh"].isin(caps | {0.0})
+                          & base["runs"]["controller"].isin(["C0", "C3b"])].assign(spread_factor=1.0)
+    b_paths = base["paths"][base["paths"]["household"].isin(sample) & base["paths"]["capacity_kwh"].isin(caps)
+                            & (base["paths"]["controller"] == "C3b")].assign(spread_factor=1.0)
+    s_runs = res["runs"]
+    c1_base = s_runs[(s_runs["spread_factor"] == 1.0) & (s_runs["controller"] == "C1")]
+    c1_h3 = base["runs"][(base["runs"]["controller"] == "C1") & (base["runs"]["capacity_kwh"] == 10.0)
+                         & base["runs"]["household"].isin(sample)]
+    check = (c1_base.set_index(["household", "pv_sizing"])["saving_pln"]
+             - c1_h3.set_index(["household", "pv_sizing"])["saving_pln"]).abs().max()
+    # baseline C1 below 10 kWh comes from the H3 sweep (C1 at 10 kWh is rerun here, identical)
+    b_c1 = base["runs"][base["runs"]["household"].isin(sample) & base["runs"]["capacity_kwh"].isin(caps - {10.0})
+                        & (base["runs"]["controller"] == "C1")].assign(spread_factor=1.0)
+    b_c1p = base["paths"][base["paths"]["household"].isin(sample) & base["paths"]["capacity_kwh"].isin(caps)
+                          & (base["paths"]["controller"] == "C1")].assign(spread_factor=1.0)
+    b_c1p = b_c1p[b_c1p["model"] == HEADLINE[0]]
+    runs = pd.concat([s_runs, b_runs[b_runs["controller"] != "C0"], b_c1], ignore_index=True)
+    paths = pd.concat([res["paths"][~((res["paths"]["spread_factor"] == 1.0) & (res["paths"]["controller"] == "C1"))],
+                       b_paths, b_c1p], ignore_index=True)
+    factors = sorted(runs["spread_factor"].unique(), reverse=True)
+    net = _net_at(runs, paths, 10.0, cfg)
+    out = [f"""# Question 3: compression of the RCE spread
+
+Design registered in PLAN.md ("Spread compression (question 3), design") before the run. RCE' = daily mean + f x (RCE -
+daily mean) per local day, f = 1 (as observed), 0.75 and 0.50; import tariff unchanged. {len(sample)} households of
+the test sample, median device, {REPORT[0]} to {REPORT[1]}. Baseline C3b and C1 below 10 kWh from the H3 sweep; C1
+at 10 kWh rerun here matches it to {check:.2f} PLN/yr.
+"""]
+    for z in cfg.pv_sizings:
+        rows = []
+        for f in factors:
+            n = net[(net["pv_sizing"] == z) & (net["spread_factor"] == f)]
+            piv = n.pivot_table(index="household", columns="controller", values="net_value_pln")
+            sv = n.pivot_table(index="household", columns="controller", values="saving_pln").median()
+            g3, gs = (piv["C3b"] - piv["C1"]).to_numpy(), (piv["Cstar_head"] - piv["C1"]).to_numpy()
+            l3, h3_ = _boot_median(g3)
+            ls, hs = _boot_median(gs)
+            share = ((piv["C3b"] - piv["C1"]) / (piv["Cstar_head"] - piv["C1"])).median()
+            ex = n[n["controller"] == "C3b"]["battery_export_kwh"].median()
+            rows.append({"spread": f"{f:.0%}", "saving C1": f"{sv['C1']:,.0f}", "saving C3b": f"{sv['C3b']:,.0f}",
+                         "saving C*": f"{sv['Cstar_head']:,.0f}",
+                         "C3b - C1 net": f"{np.median(g3):,.0f} ({l3:,.0f} to {h3_:,.0f})",
+                         "C* - C1 net": f"{np.median(gs):,.0f} ({ls:,.0f} to {hs:,.0f})",
+                         "C3b share of C*'s gain": f"{share:.0%}", "C3b battery export, kWh": f"{ex:,.0f}"})
+        out.append(f"""
+## PV {z:g} kWp per MWh: 10 kWh battery (PLN/yr, median over households; net = saving less headline ageing cost)
+
+{_md(pd.DataFrame(rows))}""")
+    p_head = paths[(paths["model"] == HEADLINE[0]) & (paths["scenario"] == HEADLINE[1])
+                   & paths["controller"].isin(["C1", "C3b"])]
+    rows = []
+    for f in factors:
+        rr, pp = runs[runs["spread_factor"] == f], p_head[p_head["spread_factor"] == f]
+        c0 = rr[rr["controller"] == "C0"]
+        if c0.empty:
+            c0 = s_runs[(s_runs["spread_factor"] == 1.0) & (s_runs["controller"] == "C0")]
+        terms = h3_terms(pd.concat([rr[rr["controller"].isin(["C1", "C3b"])], c0]), pp.drop(columns="spread_factor"),
+                         cfg, horizons=(YEARS,))
+        tab = NpvTable(terms)
+        for pme2 in (False, True):
+            be = tab.break_even(pme2)
+            be = be[be["valuation"].isin(["none", PRIMARY])]
+            med = be.groupby(["controller", "pv_sizing", "valuation"])["break_even"].median()
+            pays = pd.concat([tab.optimum(p, pme2) for p in H3_PRICES if H3_MARKET[0] <= p <= H3_MARKET[1]])
+            pays = pays[pays["valuation"] == PRIMARY]
+            for ctrl in ("C1", "C3b"):
+                for z in cfg.pv_sizings:
+                    any_pays = (pays[(pays["controller"] == ctrl) & (pays["pv_sizing"] == z)]["k_opt"] > 0).mean()
+                    rows.append({"_f": f, "spread": f"{f:.0%}", "PME2": "yes" if pme2 else "no", "controller": ctrl,
+                                 "PV": f"{z:g}", "break-even, fade valued": f"{med[(ctrl, z, PRIMARY)]:,.0f}",
+                                 "break-even, no fade": f"{med[(ctrl, z, 'none')]:,.0f}",
+                                 "pays at 1 500-3 000": f"{any_pays:.0%}"})
+    t = pd.DataFrame(rows).sort_values(["PME2", "controller", "PV", "_f"], ascending=[True, True, True, False])
+    t = t.drop(columns="_f")
+    out.append(f"""
+## Break-even battery price (PLN/kWh installed, median over households; capacities 2.5-10 kWh, 10 years)
+
+{_md(t)}""")
+    return "".join(out)
+
+
+def write_spread(res: dict, out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    res["runs"].round(4).to_csv(out_dir / "runs.csv", index=False)
+    res["paths"].drop(columns="path").round(5).to_csv(out_dir / "ageing.csv", index=False)
+    (out_dir / "summary.md").write_text(summary_spread(res))
