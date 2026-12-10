@@ -759,8 +759,8 @@ Ageing
    kWh of capacity were worth its price. For a household whose battery is larger than its daily surplus, lost
    capacity is worth much less. Collath et al. (Applied Energy 348, 2023, 121531; code at
    gitlab.lrz.de/open-ees-ses/aging-aware-MPC) find that an ageing cost tuned by lifetime simulation beats one set
-   from the battery price, and that a linearised calendar term adds about 29 % lifetime profit over a
-   throughput-only cost. Plan: tune the wear cost per household by lifetime simulation (C3/C4), and add a linear
+   from the battery price, and that a linearised calendar term adds 24.9 % lifetime profit over a
+   throughput-only cost (29.3 % with linearised calendar and cycle terms; checked against the paper, 2026-12-10). Plan: tune the wear cost per household by lifetime simulation (C3/C4), and add a linear
    SoC-level penalty for calendar ageing in the LP.
 
 Control
