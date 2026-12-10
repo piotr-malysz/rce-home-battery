@@ -368,6 +368,27 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## C1d across capacity, tariffs and cost, design (fixed 2026-12-10, 18:59, before any of these runs)
+
+Question: delayed charging adds about 180 PLN/yr to self-consumption at 10 kWh (results/c5_test). Does it move the
+price at which a battery pays, the best capacity, or the best tariff option? No new hypothesis with a threshold; the
+quantities below are reported whatever they show.
+- **Capacity sweep:** C1d (safety 0.8, as tested) on all 74 households, at the H3 capacities 2.5-20 kWh with power
+  0.5 x capacity, both PV sizings, G11, median device. Fade paths under all seven ageing combinations, as for C1.
+  Everything else as in "H3: capacity sweep, design". Reported: median break-even price (fade valued and
+  proportional, 10 years, with and without PME2) for C1d against C1 on the 74 households and against C3b on the 25 of
+  the test sample; the best capacity K* at 1 500 and 3 000 PLN/kWh; saving and net gain by capacity; the break-even
+  under each ageing combination.
+- **Tariffs:** C1d at 10 kWh under G12 and the dynamic tariff on the 25 households of the test sample (G11 from the
+  sweep), as in "Import tariffs G12 and dynamic, design". The tariff tables are recomputed with C1d among the causal
+  options, including the best option per household.
+- **Cost scenarios:** C1d on G11 and on G12 added to the 10 kWh options and C1d to the best-capacity table, as in
+  "Cost scenarios, design".
+- Earlier result files are left as they are; everything goes to results/c1d/.
+- **Prior expectation:** at PV 1.0, 183 PLN/yr over 10 years at 5 % is about 1 400 PLN for 10 kWh, so the median
+  break-even should rise from C1's 590 to about 730 PLN/kWh, still below C3b's 1 070. No capacity should pay at
+  market prices. On G12, C1d should not beat C3b-g, which also charges at the night rate.
+
 ## C5 and C1d on the test period: H6 (2026-12-10, 18:41, scored once)
 
 results/c5_test/ (`rcebat c5 --options '{"calendar_scale": 1.0}'`). C5 = D1 on the 25-household test sample,
