@@ -368,6 +368,34 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## C1d across capacity, tariffs and cost: result (2026-12-10, 20:12)
+
+results/c1d/ (`rcebat c1d`, about 70 minutes on two cores). Headline ageing, PV 1.0 first, 1.5 in brackets.
+- **Break-even price, fade valued:** C1d raises the median break-even from 590 to 660 PLN/kWh at PV 1.0 (74
+  households; with PME2 from 760 to 855). At PV 1.5 it lowers it, from 730 to 690. C3b stays well ahead at 1 070
+  [960] on the test sample. The rise at PV 1.0 is half the expected 140 PLN/kWh.
+- **Why less than expected:** the 10-year NPV of H3 counts no residual value, and no battery is replaced within 10
+  years. Slower ageing therefore counts only through the capacity left: C1d fades 1.64 instead of 1.79 points a
+  year [1.69 instead of 1.90], about 1.5 [2] points more capacity after 10 years, worth under 15 PLN/yr. The net
+  value of the controller tests prices fade at replacement cost instead, and that is where most of C1d's gain lies
+  (about 100 of 180 PLN/yr at 10 kWh). The NPV keeps only the bill part: +87 PLN/yr at 10 kWh, PV 1.0. At PV 1.5,
+  the bill part is negative for small batteries (2.5 kWh: 206 against 256 PLN/yr), and small batteries set the
+  break-even there. The two metrics answer different questions. The net value prices the battery life used up;
+  the 10-year NPV without residual value counts only what the owner sees within 10 years.
+- **By ageing combination:** at PV 1.0, C1d raises the break-even under all seven combinations, by 60-210 PLN/kWh.
+  At PV 1.5 it raises it under the four field and pack combinations and lowers it under the three lab ones.
+- **Net value grows with capacity:** C1d - C1 is +76 PLN/yr at 2.5 kWh, +198 at 10 and +244 at 20 [+37, +169,
+  +241]. Every household is better off at every capacity from 5 kWh. The mean SoC falls most for small batteries
+  (0.38 to 0.18 at 2.5 kWh).
+- **No capacity pays at market prices** (1 500 and 3 000 PLN/kWh), under either valuation, with or without PME2.
+- **Tariffs:** C1d gains on every tariff. Net of ageing against the cheapest tariff without a battery: G12 -528
+  instead of -719 [-634 instead of -837], G11 -606 instead of -805. It is never the best option: G12 with C3b-g
+  stays best for 96 % [100 %] of households, at -227 [-469].
+- **Cost:** with low cost and PME2, some capacity pays against G11 for 43 % of households under C1d, against 11 %
+  under C1 (PV 1.0, K* 10 kWh). Against the cheapest tariff without a battery, 10 kWh under C1d pays for no
+  household in any cost scenario. With F 2 000 and PME2 its break-even battery price on G12 is 415 [345] PLN/kWh,
+  against 705 [510] for C3b-g.
+
 ## C1d across capacity, tariffs and cost, design (fixed 2026-12-10, 18:59, before any of these runs)
 
 Question: delayed charging adds about 180 PLN/yr to self-consumption at 10 kWh (results/c5_test). Does it move the

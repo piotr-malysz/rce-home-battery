@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); C5 (calendar ageing priced in the plan) and C1d (delayed charging) tested once (H6); capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); C5 (calendar ageing priced in the plan) and C1d (delayed charging) tested once (H6), C1d also across capacity, tariffs and cost; capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -76,6 +76,11 @@ self-consumption by about 180 PLN a year for every household. It exports the mor
 the midday PV and ages more slowly. At PV 1.5 it gets 70 % of what perfect foresight adds. See
 results/c5_test/summary.md.
 
+Across capacities, tariffs and cost (results/c1d/summary.md), delayed charging gains on every tariff and at every
+size, and gains more with larger batteries. It moves the price at which a battery pays only a little: from 590 to 660
+PLN/kWh at PV 1.0, and down from 730 to 690 at PV 1.5. Most of its gain is slower ageing, which a 10-year NPV without
+residual value barely sees. It never beats G12 with grid charging, and no capacity pays at market prices.
+
 ## Capacity and H3, in short
 
 A sweep from 0 to 20 kWh (C1 on all 74 households, C3b on the test sample) finds no capacity that pays at 1 500-3 000
@@ -109,8 +114,8 @@ without PME2. A budget battery at about 700 PLN/kWh, added to PV that already ha
 the median household only with PME2, on G12 with grid charging. At median and high 2026 prices nothing pays. See
 results/costs/summary.md.
 
-Next: C1d in the capacity and tariff runs (does delayed charging move the break-even price?), G12 zone layouts per
-operator, the write-up of the results.
+Next: an NPV with residual value as a sensitivity (it is where slower ageing shows), G12 zone layouts per operator,
+the write-up of the results.
 
 ## Usage
 
@@ -126,6 +131,7 @@ PYTHONPATH=. python analysis/c4_dev.py 2           # C4 variants on the developm
 rcebat c4 --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.2079, "pv_quantile": 0.25, "load_quantile": 0.75}'   # C4, H1 and H2, about 50 minutes
 PYTHONPATH=. python analysis/c5_dev.py 2           # C5 variants and C1d on the development period, about 30 minutes
 rcebat c5 --htw-zip path/to/csv_1min.zip --options '{"calendar_scale": 1.0}'   # C5 and C1d, H6, about an hour
+rcebat c1d --htw-zip path/to/csv_1min.zip  # C1d across capacity, tariffs and cost, about 70 minutes (resumes from the caches)
 rcebat h3 --htw-zip path/to/csv_1min.zip   # capacity sweep and H3, about 3 h on two cores (resumes from data/cache_h3)
 rcebat spread --htw-zip path/to/csv_1min.zip   # question 3: spread scaled to 75 and 50 %, about 3 h (resumes from data/cache_spread)
 rcebat tariffs --htw-zip path/to/csv_1min.zip  # G12 and dynamic import tariffs, about 1.5 h (resumes from data/cache_tariffs)
