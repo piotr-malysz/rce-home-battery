@@ -3,7 +3,7 @@
 Does a home LFP battery pay for a Polish prosumer in net-billing, who sells at the quarter-hour market price RCE,
 once the battery's ageing is priced? And how should it be run and sized?
 
-Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.** The research design, hypotheses and data sources
+Status: **backtest stages 1 (C0, C1, C*) and 2 (C2, C3) done, C3 revised as C3b on a separate period and tested once; quantile controller C4 developed and tested once (H1, H2); C5 (calendar ageing priced in the plan) and C1d (delayed charging) tested once (H6); capacity sweep 0-20 kWh (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.** The research design, hypotheses and data sources
 were fixed in [PLAN.md](PLAN.md) before any data were downloaded. The first check is done: the ageing model against
 home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/summary.md)).
 
@@ -14,8 +14,8 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 | `tariffs.py` | net-billing deposit: RCE x 1.23, zero for negative RCE, 12-month FIFO expiry, refund cap; energy vs distribution charges; deposit shadow price; 2026 G11, G12 and dynamic import tariffs | yes |
 | `controllers.py` | C0 no battery, C1 greedy self-consumption, C* perfect-foresight LP (HiGHS) rolling by day; export cap of the 2.2x rule; PV and battery serve the house first | yes |
 | `plant.py` | the installation the controllers run on: part-load discharge losses (Schmidt-Sauer form) and standby, three device archetypes from the HTW Stromspeicher-Inspektion 2026; executes any controller's setpoints | yes |
-| `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh for the optimiser; a quick rainflow-and-Miner model for tests | yes |
-| `mpc.py` | causal controllers: C2 price rule; C3 hourly MPC on archived Open-Meteo forecasts (lead chosen by availability, 30-day bias correction), seven-day load profile, persistence prices before 15:00; options for C3b (export floor, terminal value, nowcast) and C4 (PV and load quantiles from past forecast errors, guard bands, scenario LP sharing the state of charge) | yes |
+| `ageing.py` | three LFP ageing models: Naumann et al. as published (checked against TUM simses) and two NREL BLAST-Lite models (vendored in `_blast/`, BSD-3), each with `lab`, `pack` and field-fitted scalars; cell temperature with self-heating (lumped thermal model); wear cost per kWh and a convex calendar cost of stored energy for the optimiser; a quick rainflow-and-Miner model for tests | yes |
+| `mpc.py` | causal controllers: C2 price rule; C3 hourly MPC on archived Open-Meteo forecasts (lead chosen by availability, 30-day bias correction), seven-day load profile, persistence prices before 15:00; options for C3b (export floor, terminal value, nowcast) and C4 (PV and load quantiles from past forecast errors, guard bands, scenario LP sharing the state of charge); C5 options (calendar cost, no charging on RCE <= 0 by rule); C1d, self-consumption with forecast-based delayed charging | yes |
 | `evaluate.py` | backtest stage 1: C0, C1 and C* on quarter-hour RCE 2025-10 to 2026-11, steady-state net-billing bill, deposit valued by month, ageing under nine model-scenario combinations, NPV with and without PME2; later stages, weekly block bootstrap; capacity sweep with four valuations of fade (H3) | parts (inputs, deposit, subsidy); full run from the CLI |
 | `fieldcheck.py` | C1 on 74 HTW households with PVGIS PV, aged over 10 years, compared with field data | yes (synthetic); full run needs the HTW zip |
 | `economics.py` | NPV with replacement at a state-of-health threshold | yes |
@@ -65,6 +65,17 @@ once on the test period, C4 beats self-consumption after ageing (H1 supported: +
 27 [37] PLN a year for every household: the bands keep the battery fuller and it ages faster. Quantile forecasts do
 not pay here (H2, as a clean comparison, not supported). See results/c4_test/summary.md.
 
+## C5 and delayed charging (H6), in short
+
+Calendar ageing is about 70 % of the fade, but the plan priced only cycle wear. C5 adds the cost of holding energy,
+derived from the ageing model (0.14 PLN per kWh and day below 70 % SoC, 1.13 above 95 %). Tested once, it beats C3b
+(H6 supported) but only by 14 PLN a year at PV 1.0 (interval 9 to 20) and 18 at PV 1.5, positive under all seven
+ageing combinations: C3b already keeps the battery low. The larger finding is the simple rule beside it. C1d,
+self-consumption that charges only once the forecast PV left in the day just fills the battery, beats plain
+self-consumption by about 180 PLN a year for every household. It exports the morning PV, when RCE is higher, stores
+the midday PV and ages more slowly. At PV 1.5 it gets 70 % of what perfect foresight adds. See
+results/c5_test/summary.md.
+
 ## Capacity and H3, in short
 
 A sweep from 0 to 20 kWh (C1 on all 74 households, C3b on the test sample) finds no capacity that pays at 1 500-3 000
@@ -98,7 +109,8 @@ without PME2. A budget battery at about 700 PLN/kWh, added to PV that already ha
 the median household only with PME2, on G12 with grid charging. At median and high 2026 prices nothing pays. See
 results/costs/summary.md.
 
-Next: G12 zone layouts per operator, the walk-forward backtest, a write-up of the results.
+Next: C1d in the capacity and tariff runs (does delayed charging move the break-even price?), G12 zone layouts per
+operator, the write-up of the results.
 
 ## Usage
 
@@ -112,6 +124,8 @@ PYTHONPATH=. python analysis/c3_dev.py              # C3 revision on the develop
 rcebat c3b --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.21}'   # C3b, scored once on the test sample
 PYTHONPATH=. python analysis/c4_dev.py 2           # C4 variants on the development period
 rcebat c4 --htw-zip path/to/csv_1min.zip --options '{"export_floor": 1.2079, "pv_quantile": 0.25, "load_quantile": 0.75}'   # C4, H1 and H2, about 50 minutes
+PYTHONPATH=. python analysis/c5_dev.py 2           # C5 variants and C1d on the development period, about 30 minutes
+rcebat c5 --htw-zip path/to/csv_1min.zip --options '{"calendar_scale": 1.0}'   # C5 and C1d, H6, about an hour
 rcebat h3 --htw-zip path/to/csv_1min.zip   # capacity sweep and H3, about 3 h on two cores (resumes from data/cache_h3)
 rcebat spread --htw-zip path/to/csv_1min.zip   # question 3: spread scaled to 75 and 50 %, about 3 h (resumes from data/cache_spread)
 rcebat tariffs --htw-zip path/to/csv_1min.zip  # G12 and dynamic import tariffs, about 1.5 h (resumes from data/cache_tariffs)

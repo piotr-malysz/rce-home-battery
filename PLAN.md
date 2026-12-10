@@ -164,6 +164,9 @@ synthetic demo.
 - **H4 (calendar ageing matters).** For C1 with LFP, calendar fade is at least 30% of total fade over 10 years.
 - **H5 (economics).** Without subsidy, a 10 kWh battery at the median 2026 price has negative 10-year NPV for the
   median household under C1, and the sign under C4 is reported whatever it is.
+- **H6 (pricing calendar ageing in the plan pays; added 2026-12-10, 17:07, before any C5 run).** C5, C3b with the
+  calendar cost of stored energy in its LP, earns more net value than C3b. See "C5: priced calendar ageing and
+  delayed charging, design".
 - **Reported without a threshold:** the share of C* value recovered by C3 and C4; equivalent full cycles per year;
   fade per year; NPV across capacity 0-20 kWh.
 
@@ -364,6 +367,31 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   variants within 10 PLN/yr of the best, the one with the fewest options. The same rule picks the deposit learning
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
+
+## C5 and C1d on the test period: H6 (2026-12-10, 18:41, scored once)
+
+results/c5_test/ (`rcebat c5 --options '{"calendar_scale": 1.0}'`). C5 = D1 on the 25-household test sample,
+December 2025 to November 2026, median device; differences net of headline ageing, PLN/yr, median over households,
+95 % interval from the weekly block bootstrap; PV 1.0 kWp per MWh first, 1.5 in brackets.
+
+| difference | PV 1.0 | PV 1.5 |
+|---|---|---|
+| C5 - C3b (**H6**) | +14 (9 to 20) | +18 (10 to 25) |
+| C5 - C1 | +359 (103 to 644) | +231 (70 to 386) |
+| C1d - C1 | +183 (162 to 222) | +177 (54 to 276) |
+
+- **H6 supported** at both sizings, and the gain is small: 4 % [8 %] of what C3b adds over C1. C5 gives up 14 [18]
+  PLN/yr on the bill and saves 27 [35] on ageing; the mean SoC falls from 0.35 to 0.32 [0.38 to 0.34]. One
+  household of 25 is worse off at PV 1.0 (-21). C5 recovers 91 % [79 %] of C*'s gain over C1, against 89 % [74 %]
+  for C3b.
+- **Across ageing models** C5 - C3b stays positive in the median under all seven combinations (+1 to +25 [+3 to
+  +37]), so the sign is not model-dependent. It is smallest under `lfp_250ah` with the lab scalar (+1, 68 % of
+  households better off), whose calendar term depends least on SoC.
+- **C1d**, plain self-consumption with delayed charging, beats C1 for every household under every ageing model:
+  bill +84 [+37], ageing +102 [+141]. It recovers 46 % [70 %] of C*'s gain without any battery export, so most of
+  what a forecast-driven controller earns at PV 1.5 is available to a rule a stock inverter can run.
+- The battery still does not pay: C5's net value is -151 [-405] PLN/yr under the headline model, positive only
+  under the two BLAST-Lite models with lab scalars.
 
 ## C5: development result and choice (2026-12-10, 17:41, before the test run)
 
