@@ -347,6 +347,45 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Import tariffs G12 and dynamic, design (fixed 2026-12-10, 13:05, before any tariff run)
+
+The registered import tariffs: (a) fixed seller price with G11 distribution, the main run so far; (b) a dynamic
+seller price on the day-ahead market with G12 distribution. Added here: (c) fixed two-zone G12, the tariff most
+households with a battery can pick without a smart meter contract. All rates are 2026, gross (VAT 23 %, excise in
+the energy price), means over the sellers and operators. G11 is built the same way, so the three are comparable.
+- **G12:** cheap zone 13:00-15:00 and 22:00-6:00 every day. That is the layout of Tauron, Energa, Stoen and Enea's
+  usual hours; PGE moves the afternoon hours to 15:00-17:00 from April to September. Energy: day 0.7027, night
+  0.4665 PLN/kWh, the mean of the 2026 URE tariffs of PGE Obrót, Tauron Sprzedaż, Enea and Energa Obrót (net
+  0.5656/0.3718, 0.5430/0.4130, 0.5779/0.3369, 0.5789/0.3753). Distribution: day 0.4476, night 0.1425: the mean
+  variable network rate of PGE, Tauron, Enea, Energa and Stoen (gross day 0.4937, 0.3494, 0.3418, 0.4728, 0.3130;
+  night 0.0941, 0.0686, 0.1123, 0.1017, 0.0683), plus quality 0.0408, RES 0.0090 and cogeneration 0.0037. The
+  same construction gives 0.40 for G11, the value used so far. Day total 1.150 against G11's 1.02; night 0.609.
+- **Dynamic:** energy = (day-ahead price of the hour + excise 0.005 + seller component 0.082) x 1.23, the formula of
+  Enea's 2026 "Ceny Dynamiczne MAX" price list. Negative prices pass through, as in that formula. The day-ahead
+  price is taken as the hourly mean of quarter-hour RCE. This is an assumption: RCE comes from the day-ahead
+  coupling price, but the TGE series was not checked against it. Distribution G12 as above. Fixed monthly fees,
+  including the seller's trading fee, are left out here as everywhere.
+- **Controllers** on the 25-household test sample, both PV sizings, 10 kWh / 5 kW, median device:
+  - C0 and C1;
+  - C3b with the tariff's import price. Its export floor becomes the import price of the step plus the headline wear
+    (1.21 under G11, as before). Under the dynamic tariff C3b knows import prices exactly as it knows RCE: today,
+    tomorrow from 15:00, persistence before;
+  - C3b-g: grid charging allowed, battery export forbidden. Charging from the grid to serve the house later is
+    lawful; charging from the grid to export stays excluded, as registered;
+  - C* and C*-g, the same two variants with perfect foresight (headline wear, deposit values from C1's ledger).
+  Baseline G11: C0, C1 and C3b from the H3 sweep and C* from the spread runs (the same code). Grid charging has no
+  use on a flat tariff.
+- **Reported:**
+  - the bill without a battery under each tariff, and which tariff is cheapest per household;
+  - for each tariff and controller: the saving against C0 under the same tariff, and against the household's
+    cheapest tariff without a battery. The latter is the battery's own value, since a household can switch
+    tariffs without buying one;
+  - the net value after headline ageing;
+  - the break-even battery price for 10 kWh (fade proportional, 10 years, without and with PME2) of the best
+    controller under each tariff, against the cheapest no-battery tariff;
+  - battery export, grid charging and cycles.
+  Descriptive; no hypothesis was registered on tariffs.
+
 ## Spread compression (question 3), design (fixed 2026-12-10, 09:41, before any scenario run)
 
 Question 3 asks how sensitive the answers are to the RCE spread compressing as storage spreads. The registered
