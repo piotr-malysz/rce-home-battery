@@ -1,0 +1,70 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from rcebattery.evaluate import H3_PATH_T, Config, NpvTable, npv_terms, pme2_subsidy
+
+CFG = Config()
+SAVING = {0.0: 0.0, 2.5: 200.0, 5.0: 350.0, 10.0: 450.0, 20.0: 480.0}  # concave, as households' sweeps are
+
+
+def disc(years):
+    return (1.0 / (1.0 + CFG.discount_rate) ** np.arange(1, years + 1)).sum()
+
+
+def test_without_fade_every_valuation_is_the_plain_annuity():
+    flat = np.zeros_like(H3_PATH_T)
+    for val in ("none", "valued", "proportional", "cost"):
+        a, b = npv_terms(SAVING, flat, 10.0, val, 10, CFG)
+        assert a == pytest.approx(450.0 * disc(10))
+        assert b == pytest.approx(10.0)
+
+
+def test_valued_fade_costs_little_on_a_flat_saving_curve_and_more_on_a_steep_one():
+    path = 0.015 * H3_PATH_T  # 1.5 points a year, never below 80 % within 10 years
+    none_big = npv_terms(SAVING, path, 20.0, "none", 10, CFG)[0]
+    val_big, b_big = npv_terms(SAVING, path, 20.0, "valued", 10, CFG)
+    prop_big = npv_terms(SAVING, path, 20.0, "proportional", 10, CFG)[0]
+    none_small = npv_terms(SAVING, path, 2.5, "none", 10, CFG)[0]
+    val_small = npv_terms(SAVING, path, 2.5, "valued", 10, CFG)[0]
+    assert b_big == pytest.approx(20.0)  # no replacement
+    assert prop_big < val_big < none_big  # a faded 20 kWh battery still covers most of the saving
+    assert (none_small - val_small) / none_small > (none_big - val_big) / none_big
+
+
+def test_replacement_when_state_of_health_falls_below_80_percent():
+    path = 0.03 * H3_PATH_T  # 3 points a year: below 80 % after year 7
+    a, b = npv_terms(SAVING, path, 10.0, "proportional", 10, CFG)
+    d = 1.0 / (1.0 + CFG.discount_rate) ** 7
+    assert b == pytest.approx(10.0 + CFG.replacement_share * 10.0 * d)
+    # years 1-7 at SoH 1 - 0.03 (y - 0.5), years 8-10 restart from a new battery
+    soh = [1 - 0.03 * (y - 0.5) for y in range(1, 8)] + [1 - 0.03 * (y - 0.5) for y in range(1, 4)]
+    assert a == pytest.approx(sum(450.0 * s / (1 + CFG.discount_rate) ** y for y, s in enumerate(soh, 1)))
+
+
+def test_cost_of_capacity_charges_replacement_cost_times_fade():
+    path = 0.02 * H3_PATH_T
+    a, b = npv_terms(SAVING, path, 10.0, "cost", 10, CFG)
+    assert a == pytest.approx(450.0 * disc(10))
+    assert b == pytest.approx(10.0 * (1 + CFG.replacement_share * 0.02 / CFG.end_of_life_fade * disc(10)))
+
+
+def test_optimum_ties_to_the_smaller_capacity_and_pme2_steps_at_10_kwh():
+    caps = [2.5, 10.0]
+    rows = []
+    for hh, a in (("pays", (1000.0, 3000.0)), ("never", (10.0, 20.0)), ("tie", (500.0, 1250.0)),
+                  ("subsidy", (10.0, 2200.0))):
+        for k, ak in zip(caps, a):
+            rows.append({"household": hh, "pv_sizing": 1.0, "controller": "C1", "model": "m", "scenario": "s",
+                         "valuation": "none", "years": 10, "capacity_kwh": k, "a": ak, "b": k})
+    tab = NpvTable(pd.DataFrame(rows))
+    o = tab.optimum(100.0).set_index("household")
+    assert o.loc["pays", "k_opt"] == 10.0 and o.loc["pays", "npv_opt"] == pytest.approx(2000.0)
+    assert o.loc["never", "k_opt"] == 0.0 and o.loc["never", "npv_opt"] == 0.0
+    assert o.loc["tie", "k_opt"] == 2.5  # 500 - 250 = 1250 - 1000
+    plain, sub = tab.optimum(300.0).set_index("household"), tab.optimum(300.0, pme2=True).set_index("household")
+    assert plain.loc["subsidy", "k_opt"] == 0.0  # 2200 - 3000 < 0
+    assert sub.loc["subsidy", "k_opt"] == 10.0  # + 30 % of 3000
+    assert sub.loc["subsidy", "npv_opt"] == pytest.approx(2200.0 - 3000.0 + pme2_subsidy(3000.0, 10.0))
+    be = tab.break_even().set_index("household")["break_even"]
+    assert be["pays"] == 390.0 and be["never"] == 0.0  # 1000 / 2.5 = 400 only breaks even, so 390 is the last

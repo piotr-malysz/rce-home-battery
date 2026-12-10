@@ -880,3 +880,330 @@ def write_c4(res: dict, stage1: dict, stage2: dict, out_dir: Path, dev_table: st
     res["ageing"].round(5).to_csv(out_dir / "ageing.csv", index=False)
     res["weekly"].to_json(out_dir / "weekly.json", orient="records")
     (out_dir / "summary.md").write_text(summary_c4(res, stage1, stage2, dev_table))
+
+
+# --- H3: capacity sweep (PLAN.md, "H3: capacity sweep, design") ------------------------------------------------------
+
+H3_CAPACITIES = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 20.0)
+H3_C_RATE = 0.5  # power = capacity x 0.5 per hour, so 10 kWh keeps 5 kW
+H3_PRICES = (250.0, 500.0, 750.0, 1000.0, 1250.0, 1500.0, 2000.0, 2500.0, 3000.0)
+H3_MARKET = (1500.0, 3000.0)
+H3_YEARS = 15
+H3_PATH_T = np.arange(0.0, H3_YEARS + 0.25, 0.5)  # fade path sampled every half year
+VALUATIONS = ("none", "valued", "proportional", "cost")
+PRIMARY = "valued"
+
+
+def _fade_paths(flows: pd.DataFrame, win: np.ndarray, cap: float, soc_start: float, combos) -> list[dict]:
+    """Fade over ``H3_YEARS`` from the window's SoC path repeated, sampled at ``H3_PATH_T`` (fraction lost)."""
+    soc = np.r_[soc_start, flows.loc[win, "soc"].to_numpy() / cap]
+    cell_kw = (flows.loc[win, ["pv_ch", "grid_ch", "dis_load", "dis_exp"]].sum(axis=1)).to_numpy() / STEP_HOURS
+    temp = ROOM_C + cell_temperature(cell_kw, cap, 0.0, STEP_HOURS * 3600.0)
+    efc = float(np.abs(np.diff(soc)).sum() / 2.0)
+    rows = []
+    for model, scen in combos:
+        life = simulate_life(soc, STEP_HOURS * 3600.0, temp, H3_YEARS, model, SCALAR_SCENARIOS[scen][model])
+        path = np.array([0.0] + [life_at(life, t)["fade"] for t in H3_PATH_T[1:]])
+        ten = life_at(life, YEARS)
+        rows.append({"model": model, "scenario": scen, "efc_per_year": efc, "mean_soc": float(soc.mean()),
+                     "fade_pp_per_year": 100 * ten["fade"] / YEARS,
+                     "calendar_share": ten["calendar_fade"] / ten["fade"] if ten["fade"] > 0 else np.nan,
+                     "path": path.round(6).tolist()})
+    return rows
+
+
+def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, cfg: Config = Config()):
+    """One household at every capacity of ``H3_CAPACITIES`` and both PV sizings, median device: C0 and C1, plus C3b
+    when ``controller`` is "C3b" (deposit values from C1's ledger at the same capacity). Returns runs and fade paths of
+    ``controller``."""
+    from .mpc import c3_mpc
+
+    annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
+    tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
+    rules = NetBillingRules()
+    imp_p = tariff.marginal_price(df.index).to_numpy(float)
+    wear = cfg.wear_cost(HEADLINE)
+    floor = cfg.energy_price + cfg.distribution + wear
+    win = _window(df.index)
+    first = int(np.argmax(win))
+    dev = DEVICES[EVAL_DEVICE]
+    combos = ALL_COMBOS if controller == "C1" else NAUMANN_COMBOS
+    runs, paths = [], []
+    for sizing in cfg.pv_sizings:
+        kwp = round(sizing * annual_mwh, 1)
+        d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
+        site = Site(export_cap_kw=kwp)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+        c0 = _score(d, no_battery(d, site), tariff, rules)
+        c0.pop("_lambda_by_month")
+        runs.append({**base, "controller": "C0", "capacity_kwh": 0.0, **c0, "saving_pln": 0.0})
+        for cap in H3_CAPACITIES:
+            battery = Battery(capacity_kwh=cap, power_kw=H3_C_RATE * cap, soc_min=cfg.soc_min,
+                              soc_initial=cfg.soc_min)
+            flows = {"C1": greedy(d, battery, site, dev)}
+            sc1 = _score(d, flows["C1"], tariff, rules)
+            lam_c1 = sc1.pop("_lambda_by_month").fillna(1.0)
+            scores = {"C1": sc1}
+            if controller == "C3b":
+                flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp,
+                                      export_floor=floor)
+                scores["C3b"] = _score(d, flows["C3b"], tariff, rules)
+                scores["C3b"].pop("_lambda_by_month")
+            for label, sc in scores.items():
+                runs.append({**base, "controller": label, "capacity_kwh": cap, **sc,
+                             "saving_pln": c0["cost_pln"] - sc["cost_pln"]})
+            soc0 = float(flows[controller]["soc"].iloc[first - 1]) / cap
+            paths.extend({**base, "controller": controller, "capacity_kwh": cap, **r}
+                         for r in _fade_paths(flows[controller], win, cap, soc0, combos))
+    return runs, paths
+
+
+def _job_h3(args):
+    name, controller = args[0], args[2]
+    return name, controller, run_household_h3(args[0], args[1], args[3], controller, args[4])
+
+
+def run_h3(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[str, str]], cache: Path,
+           cfg: Config = Config(), workers: int = 2) -> dict:
+    """Run (household, controller) jobs not yet in ``cache`` (one pickle each, so an interrupted sweep resumes), then
+    gather every cached job of ``jobs``."""
+    import pickle
+    import sys
+    from concurrent.futures import as_completed
+
+    cache.mkdir(parents=True, exist_ok=True)
+
+    def path_of(name, ctrl):
+        return cache / f"{name}_{ctrl}.pkl"
+
+    todo = [(n, inputs[n], c, pv_forecast, cfg) for n, c in jobs if not path_of(n, c).exists()]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_job_h3, j) for j in todo]
+        for k, fut in enumerate(as_completed(futures), 1):
+            name, ctrl, out = fut.result()
+            path_of(name, ctrl).write_bytes(pickle.dumps(out))
+            print(f"h3 {k}/{len(todo)} {name} {ctrl}", file=sys.stderr, flush=True)
+    runs, paths = [], []
+    for n, c in jobs:
+        r, p = pickle.loads(path_of(n, c).read_bytes())
+        runs.extend(r if c == "C1" else [x for x in r if x["controller"] == c])
+        paths.extend(p)
+    return {"runs": pd.DataFrame(runs), "paths": pd.DataFrame(paths), "config": cfg}
+
+
+def npv_terms(saving: dict[float, float], path: np.ndarray, cap: float, valuation: str, years: int,
+              cfg: Config = Config()) -> tuple[float, float]:
+    """NPV of capacity ``cap`` as A - c B (c = capex per kWh, before any subsidy) under one valuation.
+
+    ``saving``: the household's yearly saving by capacity (0 included); ``path``: fade at ``H3_PATH_T``. A battery is
+    replaced at ``cfg.replacement_share`` of its capex when its state of health falls below 1 - end_of_life_fade, and
+    its fade path restarts; "none" ignores fade, "cost" charges replacement cost x mean yearly fade / end_of_life_fade.
+    """
+    from scipy.interpolate import PchipInterpolator
+
+    r = cfg.discount_rate
+    disc = 1.0 / (1.0 + r) ** np.arange(1, years + 1)
+    s_k = saving[cap]
+    if valuation == "none":
+        return s_k * disc.sum(), cap
+    if valuation == "cost":
+        yearly = float(np.interp(years, H3_PATH_T, path)) / years
+        return s_k * disc.sum(), cap * (1.0 + cfg.replacement_share * yearly / cfg.end_of_life_fade * disc.sum())
+    ks = np.array(sorted(saving))
+    curve = PchipInterpolator(ks, np.array([saving[k] for k in ks]))
+    a, b, age = 0.0, cap, 0.0
+    for y in range(1, years + 1):
+        soh = 1.0 - float(np.interp(age + 0.5, H3_PATH_T, path))
+        a += disc[y - 1] * (float(curve(cap * soh)) if valuation == "valued" else s_k * soh)
+        age += 1.0
+        if 1.0 - float(np.interp(age, H3_PATH_T, path)) < 1.0 - cfg.end_of_life_fade and y < years:
+            b += cfg.replacement_share * cap * disc[y - 1]
+            age = 0.0
+    return a, b
+
+
+def h3_terms(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config = Config(), horizons=(YEARS, H3_YEARS)):
+    """A and B of ``npv_terms`` for every household, sizing, controller, ageing combination, capacity, valuation and
+    horizon."""
+    rows = []
+    for (hh, z, ctrl), p in paths.groupby(["household", "pv_sizing", "controller"]):
+        r = runs[(runs["household"] == hh) & (runs["pv_sizing"] == z)]
+        saving = {0.0: 0.0, **{float(k): float(v) for k, v in
+                              r[r["controller"] == ctrl].set_index("capacity_kwh")["saving_pln"].items()}}
+        for _, q in p.iterrows():
+            path = np.asarray(q["path"], dtype=float)
+            for val in VALUATIONS:
+                for years in horizons:
+                    a, b = npv_terms(saving, path, float(q["capacity_kwh"]), val, years, cfg)
+                    rows.append({"household": hh, "pv_sizing": z, "controller": ctrl, "model": q["model"],
+                                 "scenario": q["scenario"], "valuation": val, "years": years,
+                                 "capacity_kwh": float(q["capacity_kwh"]), "a": a, "b": b})
+    return pd.DataFrame(rows)
+
+
+GROUP = ["household", "pv_sizing", "controller", "model", "scenario", "valuation", "years"]
+
+
+class NpvTable:
+    """``h3_terms`` as arrays: NPV = A - c B (+ PME2) for each group (rows) and capacity (columns, 0 kWh first)."""
+
+    def __init__(self, terms: pd.DataFrame):
+        a = terms.pivot_table(index=GROUP, columns="capacity_kwh", values="a")
+        b = terms.pivot_table(index=GROUP, columns="capacity_kwh", values="b").loc[a.index, a.columns]
+        self.index = a.index.to_frame(index=False)
+        self.caps = np.r_[0.0, a.columns.to_numpy(float)]
+        self.a = np.c_[np.zeros(len(a)), a.to_numpy()]
+        self.b = np.c_[np.zeros(len(a)), b.to_numpy()]
+
+    def npv(self, price: float, pme2: bool = False) -> np.ndarray:
+        v = self.a - price * self.b
+        if pme2:
+            v = v + np.array([pme2_subsidy(price * k, k) for k in self.caps])[None, :]
+        return v
+
+    def optimum(self, price: float, pme2: bool = False) -> pd.DataFrame:
+        """K* per group: the capacity with the highest NPV, ties to the smaller (0 kWh when nothing pays)."""
+        v = self.npv(price, pme2)
+        best = v.argmax(axis=1)  # first maximum: capacities ascend, so ties go to the smaller
+        return self.index.assign(price=price, pme2=pme2, k_opt=self.caps[best],
+                                 npv_opt=v[np.arange(len(best)), best])
+
+    def break_even(self, pme2: bool = False, step: float = 10.0, top: float = 4000.0) -> pd.DataFrame:
+        """The highest price on a ``step`` grid at which some capacity has positive NPV (0 if none). NPV falls with
+        the price for every capacity (the subsidy's 30 % never outgrows the capex), so the paying prices are an
+        interval from 0."""
+        out = np.zeros(len(self.index))
+        for p in np.arange(step, top + step / 2, step):
+            out[self.npv(p, pme2)[:, 1:].max(axis=1) > 1e-9] = p
+        return self.index.assign(pme2=pme2, break_even=out)
+
+
+def h3_counts(opt: pd.DataFrame, valuation: str, against: str = "none") -> tuple[str, pd.DataFrame]:
+    """The registered H3 count on one slice of ``NpvTable.optimum`` rows (one controller, sizing, ageing combination,
+    horizon and subsidy): at each price, medians of K* and households whose K* moves down or up from ``against`` to
+    ``valuation``. Verdict over the prices where the median K* under ``against`` is positive."""
+    rows = []
+    for price, g in opt.groupby("price"):
+        k = g.pivot_table(index="household", columns="valuation", values="k_opt")
+        diff = k[valuation] - k[against]
+        rows.append({"price": price, f"K* {against}": k[against].median(), f"K* {valuation}": k[valuation].median(),
+                     "down": int((diff < 0).sum()), "up": int((diff > 0).sum()), "same": int((diff == 0).sum())})
+    t = pd.DataFrame(rows)
+    live = t[t[f"K* {against}"] > 0]
+    t = t.astype({"price": object, "down": object, "up": object, "same": object})  # keep integers in tables
+    t["price"] = [f"{p:,.0f}" for p in t["price"]]
+    if live.empty:
+        verdict = "undecided (no price with a positive median K* without ageing)"
+    elif (live["down"] > live["up"]).all():
+        verdict = "supported"
+    elif (live["up"] > live["down"]).all():
+        verdict = "reversed"
+    else:
+        verdict = "not supported"
+    return verdict, t
+
+
+def summary_h3(res: dict, cfg: Config = Config()) -> str:
+    runs, paths, sample = res["runs"], res["paths"], res["sample"]
+    terms = h3_terms(runs, paths, cfg)
+    tab = NpvTable(terms)
+    opt = pd.concat([tab.optimum(p, s) for p in H3_PRICES for s in (False, True)], ignore_index=True)
+    be = pd.concat([tab.break_even(s) for s in (False, True)], ignore_index=True)
+    ctrls = [c for c in ("C1", "C3b") if c in set(paths["controller"])]
+
+    def sl(frame, ctrl="C1", z=1.0, combo=HEADLINE, years=YEARS, pme2=False):
+        f = frame[(frame["controller"] == ctrl) & (frame["pv_sizing"] == z) & (frame["model"] == combo[0])
+                  & (frame["scenario"] == combo[1])]
+        f = f[f["years"] == years] if "years" in f else f
+        return f[f["pme2"] == pme2] if ("pme2" in f and pme2 is not None) else f
+
+    n1 = runs.loc[runs["controller"] == "C1", "household"].nunique()
+    n3 = runs.loc[runs["controller"] == "C3b", "household"].nunique()
+    out = [f"""# H3: capacity sweep 0-20 kWh
+
+Design registered in PLAN.md ("H3: capacity sweep, design") before the run. Test period {REPORT[0]} to {REPORT[1]},
+median device, capacities 0-{max(H3_CAPACITIES):g} kWh at 0.5C; C1 on {n1} households, C3b on {n3} of the test
+sample. NPV at {cfg.discount_rate:.0%}, capex proportional to capacity, replacement at {cfg.replacement_share:.0%} of
+capex below {1 - cfg.end_of_life_fade:.0%} state of health. K* = the capacity with the highest NPV (0 when nothing
+pays). Valuations: **none** (no fade),
+**valued** (primary: year y earns the saving of the faded capacity, read from the household's own sweep),
+**proportional** (saving x state of health), **cost** (saving less replacement cost x fade / 20 %).
+
+## Verdict (C1, valued against none, headline ageing, {YEARS} years, without PME2)
+"""]
+    for z in cfg.pv_sizings:
+        v, t = h3_counts(sl(opt, z=z), PRIMARY)
+        out.append(f"\n**PV {z:g} kWp per MWh: H3 {v}.** Median K* (kWh) and households whose K* moves down or "
+                   f"up, by price (PLN/kWh):\n\n" + _md(t, "{:g}"))
+    rows = []
+    variants = [(f"{val}, headline", dict(), val) for val in ("valued", "proportional", "cost")]
+    variants += [(f"valued, {m} {s}", dict(combo=(m, s)), "valued") for m, s in ALL_COMBOS if (m, s) != HEADLINE]
+    variants += [("valued, with PME2", dict(pme2=True), "valued"), (f"valued, {H3_YEARS} years", dict(years=H3_YEARS),
+                                                                     "valued")]
+    if "C3b" in ctrls:
+        variants += [("C3b, valued, headline", dict(ctrl="C3b"), "valued"),
+                     ("C3b, cost, headline", dict(ctrl="C3b"), "cost")]
+    for label, kw, val in variants:
+        row = {"variant": label}
+        for z in cfg.pv_sizings:
+            f = sl(opt, z=z, **kw)
+            row[f"PV {z:g}"] = h3_counts(f, val)[0] if len(f) else "-"
+        rows.append(row)
+    out.append("\n### The same count for every variant (reported, not used for the verdict)\n\n" + _md(pd.DataFrame(rows))
+               + "\n\"cost\" as built charges the capital twice (capex up front plus replacement cost x fade, no residual "
+               "value), so it leans towards small batteries; found after the run (PLAN.md, \"H3: result\").\n")
+
+    def kmed(ctrl, z, pme2):
+        f = sl(opt, ctrl=ctrl, z=z, pme2=pme2)
+        k = f.pivot_table(index="price", columns="valuation", values="k_opt", aggfunc="median")[list(VALUATIONS)]
+        k.index = [f"{p:,.0f}" for p in k.index]
+        return k.rename_axis("price")
+
+    for ctrl in ctrls:
+        for z in cfg.pv_sizings:
+            r = runs[(runs["controller"].isin([ctrl, "C0"])) & (runs["pv_sizing"] == z)]
+            if ctrl == "C3b":
+                r = r[r["household"].isin(sample)]
+            p = sl(paths, ctrl=ctrl, z=z)
+            sw = r.groupby("capacity_kwh")[["saving_pln", "battery_export_kwh", "import_kwh", "standby_kwh"]].median()
+            sw = sw.join(p.groupby("capacity_kwh")[["efc_per_year", "mean_soc", "fade_pp_per_year"]].median())
+            for lab, val, s in (("NPV none", "none", False), ("NPV valued", "valued", False),
+                                ("NPV valued + PME2", "valued", True)):
+                n = tab.npv(cfg.central_capex_per_kwh, s)
+                ix = tab.index
+                m = ((ix["controller"] == ctrl) & (ix["pv_sizing"] == z) & (ix["model"] == HEADLINE[0])
+                     & (ix["scenario"] == HEADLINE[1]) & (ix["years"] == YEARS) & (ix["valuation"] == val)).to_numpy()
+                sw[f"{lab} @{cfg.central_capex_per_kwh:,.0f}"] = pd.Series(np.median(n[m], axis=0), index=tab.caps)
+            b = sl(be, ctrl=ctrl, z=z, pme2=None).pivot_table(index="valuation", columns="pme2", values="break_even",
+                                                   aggfunc="median").reindex(list(VALUATIONS))
+            b.columns = ["without PME2" if not c else "with PME2" for c in b.columns]
+            share = sl(opt, ctrl=ctrl, z=z, pme2=None)
+            share = share[share["price"].between(*H3_MARKET)]
+            pays = share.groupby(["valuation", "pme2"])["k_opt"].apply(lambda k: (k > 0).mean()).unstack()
+            n_h = r.loc[r["controller"] == ctrl, "household"].nunique()
+            out.append(f"""
+## {ctrl}, PV {z:g} kWp per MWh ({n_h} households, medians; headline ageing, {YEARS} years)
+
+{_md(sw.reset_index(), "{:,.2f}")}
+K* by price (PLN/kWh), without PME2:
+
+{_md(kmed(ctrl, z, False).reset_index(), "{:g}")}
+K* by price, with PME2:
+
+{_md(kmed(ctrl, z, True).reset_index(), "{:g}")}
+Break-even price (highest price at which some capacity pays, PLN/kWh):
+
+{_md(b.reset_index())}
+Share of households for which some capacity pays at market prices ({H3_MARKET[0]:,.0f}-{H3_MARKET[1]:,.0f} PLN/kWh,
+all price levels pooled): {', '.join(f'{v} {pays.loc[v, False]:.0%} ({pays.loc[v, True]:.0%} with PME2)'
+                                     for v in VALUATIONS)}.
+""")
+    return "".join(out)
+
+
+def write_h3(res: dict, out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    res["runs"].round(4).to_csv(out_dir / "runs.csv", index=False)
+    res["paths"].drop(columns="path").round(5).to_csv(out_dir / "ageing.csv", index=False)
+    res["paths"].to_json(out_dir / "fade_paths.json", orient="records")
+    (out_dir / "summary.md").write_text(summary_h3(res))

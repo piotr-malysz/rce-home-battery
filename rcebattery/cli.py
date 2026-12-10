@@ -3,6 +3,8 @@
 ``rcebat demo``        controllers on a synthetic fortnight (no downloads);
 ``rcebat fieldcheck``  ageing model against field benchmarks (needs the HTW zip; fetches PVGIS).
 ``rcebat backtest``    stage 1 backtest on quarter-hour RCE (needs the HTW zip; fetches PSE and Open-Meteo).
+``rcebat backtest2``, ``c3b``, ``c4``  stage 2 and the revised controllers, scored once on the test sample.
+``rcebat h3``          capacity sweep 0-20 kWh (C1 on all households, C3b on the test sample) and the H3 test.
 """
 
 from __future__ import annotations
@@ -107,8 +109,41 @@ def main(argv: list[str] | None = None) -> None:
     b4.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
     b4.add_argument("--dev", type=Path, default=Path("results/c4_dev"))
     b4.add_argument("--out", type=Path, default=Path("results/c4_test"))
+    h3 = sub.add_parser("h3", help="capacity sweep 0-20 kWh: C1 on all households, C3b on the test sample; H3")
+    h3.add_argument("--htw-zip", type=Path, required=True)
+    h3.add_argument("--workers", type=int, default=2)
+    h3.add_argument("--controllers", default="C1,C3b", help="C1 (all households) and/or C3b (test sample)")
+    h3.add_argument("--stage2", type=Path, default=Path("results/backtest_stage2"))
+    h3.add_argument("--cache", type=Path, default=Path("data/cache_h3"), help="one pickle per household and controller")
+    h3.add_argument("--out", type=Path, default=Path("results/h3"))
+    h3.add_argument("--run-only", action="store_true", help="fill the cache, write nothing")
     args = parser.parse_args(argv)
-    if args.cmd == "c4":
+    if args.cmd == "h3":
+        import pandas as pd
+
+        from . import evaluate
+        from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
+        from .mpc import PvForecaster, previous_runs
+
+        prices = rce(*evaluate.PERIOD)
+        weather = open_meteo_tilted(evaluate.LAT, evaluate.LON, *evaluate.PERIOD)
+        pv = hold_steps(pv_from_weather(weather, scale=evaluate.PV_SCALE), prices.index)
+        wanted = args.controllers.split(",")
+        fc = None
+        if "C3b" in wanted:
+            fc = PvForecaster.build(previous_runs(CACHE / "open-meteo" / "prevruns_52.23_21.01_t35_az0.json"), pv,
+                                    prices.index, evaluate.PV_SCALE)
+        load = htw_households(args.htw_zip)
+        sample = list(pd.read_csv(args.stage2 / "c3_sample.csv")["household"])
+        inputs = evaluate.build_inputs(load, prices, pv)
+        jobs = ([(h, "C1") for h in inputs] if "C1" in wanted else []) + \
+               ([(h, "C3b") for h in sample] if "C3b" in wanted else [])
+        res = evaluate.run_h3(inputs, fc, jobs, args.cache, workers=args.workers)
+        if not args.run_only:
+            res["sample"] = sample
+            evaluate.write_h3(res, args.out)
+            print((args.out / "summary.md").read_text())
+    elif args.cmd == "c4":
         import json
 
         import pandas as pd

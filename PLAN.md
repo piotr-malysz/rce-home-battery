@@ -382,6 +382,32 @@ maximises NPV, with and without PME2).
   faded battery keeps its power while the interpolated S uses the sweep's 0.5C; no residual value at the horizon;
   installation and inverter costs are not split into a fixed part.
 
+## H3: result (2026-12-10, 09:27)
+
+results/h3/ (`rcebat h3`, about 3 h 15 min on two cores). Each 10 kWh point reproduces the earlier stages (C1 median
+saving 734 [739] PLN/yr as in stage 1, C3b 982 [800] as in results/c4_test).
+- **H3 by the registered rule: not supported.** At PV 1.0 the result is reversed. At the prices where a battery pays
+  without ageing (250 and 500 PLN/kWh), valuing fade moves K* up for more households than down: 24 up and 0 down at
+  250, 9 up and 5 down at 500. At PV 1.5 it is mixed: up at 250 and 500, but at 750, 29 households move down and none
+  up. Median K* is unchanged at every price except 750 at PV 1.5 (5 to 0 kWh).
+- **Why.** Valued fade costs S(K) - S(K x SoH). Each household's saving curve flattens with capacity: under C1 at
+  PV 1.0 the median saving is 421 PLN/yr at 5 kWh, 734 at 10 and 816 at 20. So a large battery loses little when it
+  fades, and a margin of capacity is worth buying when the battery is cheap. Near the break-even price, fade erases
+  the thin margin and K* drops to 0. Pricing ageing lowers the price at which a battery pays (median break-even,
+  C1 at PV 1.0: 670 PLN/kWh without fade, 590 with it), but it does not make the bought battery smaller.
+- **The conventional valuation points the other way.** With the saving scaled by state of health ("proportional",
+  as in stage 1), H3 is supported at both sizings: it values a lost kWh at the average saving per kWh rather than
+  the marginal one. "Cost of capacity" also supports H3, but as built here it charges the capital twice (capex up
+  front plus replacement cost x fade, with no residual value), so it is biased towards small batteries. Found after
+  the run; reported, not used. Across ageing models the valued count is mixed: reversed under three more combinations at
+  PV 1.0, supported under naumann pack (both sizings) and naumann field (PV 1.5). C3b: not supported at either sizing.
+- **Question 2: no capacity pays at market prices.** From 1 500 to 3 000 PLN/kWh, K* = 0 for every household under
+  every valuation, with or without PME2, for C1 and for C3b. Median break-even price with fade valued: C1 590 [730]
+  PLN/kWh, C3b 1 070 [960]; without fade 670 [840] and 1 200 [1 070]. The forecast-driven controller nearly doubles
+  the price a battery can bear, most at small sizes: C3b saves 385 PLN/yr with 2.5 kWh where C1 saves 132.
+- Small batteries carry the device's fixed standby: 87 kWh a year at 2.5 kWh under C1 (about 90 PLN), some 40 % of
+  their saving before standby.
+
 ## C4: development protocol (fixed 2026-12-09, 20:29, before any C4 run)
 
 C4 = C3b (export floor 1.21 PLN/kWh, deposit values from C1's ledger) planned on quantile forecasts, as registered
