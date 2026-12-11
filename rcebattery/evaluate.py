@@ -18,9 +18,12 @@ Controllers, all scored on the same plant and ageing models:
 - C*: the perfect-foresight LP, planned on constant efficiencies with exports valued at lambda_m x max(RCE, 0) x
   1.23, lambda_m being the marginal value of a PLN of deposit credited in calendar month m (``tariffs.
   marginal_deposit_value``: 1 if that month's lot is used or refunded in full, 0.24 if its rest exceeds the refund
-  cap), iterated from C1's ledger; then executed on each device. Three ageing costs in the objective: none
-  (``Cstar_0``), the headline model's (``Cstar_head``, naumann_lfp lab) and the highest of the field check
-  (``Cstar_high``, lfp_250ah field).
+  cap), iterated on its own ledger from C1's, the cheapest of up to five plans kept (``cstar_plan``); then executed on
+  each device. Three marginal ageing costs in the objective: none (``Cstar_0``), the headline model's (``Cstar_head``,
+  naumann_lfp lab) and the highest of the field check (``Cstar_high``, lfp_250ah field). A benchmark, not a bound.
+
+Corrections of 2026-12-11 (PLAN.md, "Corrections after the review, design"): quarter-hour netting, battery power at
+most 2.2 x PV power, PME2 only from 10 kWh and 2 kWh per kWp, steady state by calendar years.
 
 Scoring per sizing, household, controller and device: the yearly cash cost in steady state, i.e. the third year when
 the report window's meter flows and prices are repeated three times, so that deposit lots are used, refunded or
@@ -982,8 +985,8 @@ registered in PLAN.md, run once on the stage 2 test sample ({len(sample)} househ
 median device, headline ageing ({HEADLINE[0]}, {HEADLINE[1]}). C1 and C3b rerun alongside for the weekly series; C3
 from stage 2 and C* from stage 1.
 
-- **H1** (C4 earns more net value than C1): weekly block bootstrap, 53 one-week blocks drawn jointly for all
-  households, 2 000 replicates, interval of the median over households.
+- **H1** (C4 earns more net value than C1): weekly block bootstrap, 53 one-week blocks drawn within their season and
+  jointly for all households, 2 000 replicates, interval of the median over households.
 - **H2** (C4 beats C3): against the registered C3 (interval from resampling households, since its weekly series were
   not kept) and against C3b, the same controller on point forecasts (weekly bootstrap).
 
@@ -1138,8 +1141,8 @@ C5 = C3b with the calendar ageing cost of holding energy in the plan ({opts}); c
 (results/c5_dev) by the rule registered in PLAN.md. C1d = C1 with forecast-based delayed charging (safety 0.8).
 Run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to {REPORT[1]}), median device, headline
 ageing ({HEADLINE[0]}, {HEADLINE[1]}); C1 and C3b rerun alongside for the weekly series; C* from stage 1.
-Intervals: weekly block bootstrap, 53 one-week blocks drawn jointly for all households, 2 000 replicates, interval
-of the median over households. **H6:** C5 earns more net value than C3b after headline ageing.
+Intervals: weekly block bootstrap, 53 one-week blocks drawn within their season and jointly for all households,
+2 000 replicates, interval of the median over households. **H6:** C5 earns more net value than C3b after headline ageing.
 
 """ + "".join(out) + dev_table
 
@@ -1536,7 +1539,8 @@ def _fade_paths(flows: pd.DataFrame, win: np.ndarray, cap: float, soc_start: flo
 
 def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, cfg: Config = Config()):
     """One household at every capacity of ``H3_CAPACITIES`` and both PV sizings, median device: C0 and C1, plus C3b
-    when ``controller`` is "C3b" (deposit values from C1's ledger at the same capacity) or C1d when it is "C1d".
+    when ``controller`` is "C3b" (deposit values from C1's ledger on the development year at the same capacity) or
+    C1d when it is "C1d".
     Returns runs and fade paths of ``controller``."""
     from .mpc import c1_delayed, c3_mpc
 
@@ -2426,7 +2430,8 @@ def summary_costs(h3: dict, tariff_res: dict, low_wear: dict, cfg: Config = Conf
 
 Design registered in PLAN.md ("Cost scenarios, design") before the run. Installed cost F + v K (gross PLN): low F 2 000,
 v 700; median F 8 000, v 1 400; high F 8 000, v 2 400 (10 kWh: 9 000 / 22 000 / 32 000). Central finance: 5 % real,
-10 years, battery replaced below 80 % state of health at v falling 3 % a year, no residual value. PME2 as before.
+10 years, battery replaced below 80 % state of health at v falling 3 % a year, no residual value (the 15-year variant
+credits it). PME2: 30 % of cost, at most 800 PLN/kWh and 16 000 PLN, only from 10 kWh and 2 kWh per kWp.
 Headline ageing. NPV medians over households (PLN); "pays" = share of households with a positive NPV.
 """]
     fin = FINANCE_VARIANTS["central"]
