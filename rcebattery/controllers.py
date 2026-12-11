@@ -259,8 +259,8 @@ def _highs_instance():
     global _HIGHS
     if _HIGHS is None:
         _HIGHS = _highspy.Highs()
-    _HIGHS.clear()
-    _HIGHS.setOptionValue("output_flag", False)
+        _HIGHS.setOptionValue("output_flag", False)
+    _HIGHS.clearModel()
     return _HIGHS
 
 
