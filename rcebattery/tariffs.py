@@ -252,11 +252,13 @@ def marginal_deposit_value(bill: pd.DataFrame, rules: NetBillingRules = NetBilli
 
 def deposit_shadow_price(bill: pd.DataFrame, rules: NetBillingRules = NetBillingRules()) -> float:
     """Share of the credited deposit that turned into money: used for energy, refunded, or (for the balance still
-    open at the end of the sample) assumed worth the refund cap share. Used as the marginal value of one PLN of
-    deposit inside the optimiser; approximate, because the refund cap applies per month of export."""
+    open at the end of the sample) assumed worth what the refund cap pays per PLN of deposit: the cap share of the
+    export value without the correction factor, 0.30 / 1.23 = 0.24 (review of 2026-12-11, Q33; was 0.30). Used as
+    the marginal value of one PLN of deposit inside the optimiser (``demo`` only); approximate, because the refund
+    cap applies per month of export."""
     credited = float(bill["deposit_credit"].sum())
     if credited <= 0:
         return 1.0
     open_balance = float(bill["deposit_balance"].iloc[-1])
-    realised = float(bill["deposit_used"].sum() + bill["refund"].sum()) + rules.refund_cap_share * open_balance
+    realised = float(bill["deposit_used"].sum() + bill["refund"].sum()) + rules.refund_cap_share / rules.correction_factor * open_balance
     return float(min(max(realised / credited, 0.0), 1.0))

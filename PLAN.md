@@ -368,6 +368,54 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Review of 2026-12-11: findings and fix plan (fixed 2026-12-11, 08:10, before any rerun)
+
+An outside review asked 33 questions. Answers with evidence: `results/review/answers.md`; numbers from
+`analysis/review_checks.py`. Nothing below has been rerun yet. Published results stand as they are until the
+reruns, which are scored once each, in the order listed.
+
+Errata to the text above (no rerun needed):
+- "Rules modelled": PME2 is up to 16,000 PLN for the battery of a net-billing prosumer (19,000 per metering point
+  includes heat storage and a hybrid inverter), and the call also requires capacity of at least 2 kWh per kWp of PV,
+  EMS and island operation. Netting per quarter-hour was registered but not implemented: every result so far bills
+  import and export gross.
+- Stage 2, C3b and C4: design and results were committed together (6396341, cf3108b, 41f971e); separate design
+  commits start with H3 (bb862d9). Commit 258fe4f used the June 2026 midday RCE minimum, test-period data, in a
+  design review.
+- C* is a perfect-foresight benchmark, not an upper bound: it oscillates between two deposit plans and keeps the
+  second, which is 0-57 PLN/yr (median 47, five households) worse than its best pass.
+- g_ref for C5 and λ_m for the MPC controllers came from the scored year (C3b's mean SoC; C1's ledger). λ_m matters
+  only at PV 1.5, where every household forfeits deposit.
+
+Code fixes, applied together before the reruns (each with a test):
+1. LP hull: cap the house deficit at the battery's power per step (`CAP_DEFICIT_IN_HULL = True`).
+2. Netting per quarter-hour in the bill (min of import and export netted), hourly netting as sensitivity.
+3. C*: run the deposit iteration for five passes and keep the plan with the lowest scored cost.
+4. Causal λ_m: from C1's ledger over the development period, by calendar month; same for g_ref (development mean
+   SoC of C3b).
+5. Battery power capped at min(0.5C, 2.2 x PV power).
+6. PME2 only where capacity >= 10 kWh and >= 2 kWh per kWp; otherwise no subsidy.
+7. 15-year NPV: residual value of the replacement battery at year 15, by the residual rule above.
+8. Dynamic tariff: the MPC plans on the hourly mean of the price guess, as billed.
+9. Steady state shifted by calendar years; RCE rows checked against their `dtime` hour; highspy locked and the
+   solver comparison run in CI.
+
+Controller variants, new and not replacing the registered ones (development period by the C3 revision protocol,
+then scored once on the test period):
+- C3c: C3b with the export floor at the step's import price (wear cancels between export now and house use later).
+- C3m: C3b with the marginal wear cost (derivative of the fitted cycle-fade law at the mean throughput) in place of
+  the ten-year average; C5 uses the same marginal for cycling.
+
+Reruns, in this order: stage 1 C* (all households), C3b/C4/C5 at PV 1.5 (causal λ), H3, spread, tariffs,
+operators, then the cost, residual and NPV tables, which use the caches. The headline in the draft is rewritten
+only after the reruns; labels to add now: "under the headline ageing model" on net values, the framework behind
+each break-even, "modelled PV", and the two bootstrap intervals with what each resamples.
+
+Expected size (from the checks, before the reruns): 1 under 15 PLN/yr; 2 under 20; 3 about +47 PLN/yr for C*;
+5 changes only 20 kWh; 6 removes PME2 from 26 of 74 households at PV 1.0 and 61 of 74 at PV 1.5 for 10 kWh, which
+can move the "with PME2" break-evens and the share of households that gain. The negative NPV (H5) is not expected
+to change.
+
 ## G12 per operator: result (2026-12-10, 23:38)
 
 results/operators/ (`rcebat operators`, about 3 h 15 min on two cores). 25 test households, PV 1.0 first, 1.5 in

@@ -177,6 +177,8 @@ def _lp_window(
     # with d the house deficit and P the battery's energy per step (no export once d >= P).
     deficit = load - np.minimum(pv, load)
     p_bat = battery.power_kw * STEP_HOURS
+    if CAP_DEFICIT_IN_HULL:  # review 2026-12-11, Q1: a deficit above the battery's power must not stop discharge
+        deficit = np.minimum(deficit, p_bat)
     ub = [block(4 * t, [(PV_EXP, 1.0), (DIS_EXP, 1.0)]),
           block(4 * t + 1, [(PV_CH, 1.0), (GRID_CH, 1.0)]),
           block(4 * t + 2, [(DIS_LOAD, 1.0), (DIS_EXP, 1.0)]),
@@ -205,6 +207,12 @@ def _lp_window(
     if build_only:
         return lp
     return solve_lp(*lp).reshape(n, k)
+
+
+# Review of 2026-12-11, question 1: with d > P the hull row d x dis_exp <= (P - d) x dis_load forces dis_load = 0, so
+# the plan never lets the battery serve a house that needs more than its power. False keeps the published results'
+# behaviour; True caps d at P, which is the intended hull.
+CAP_DEFICIT_IN_HULL = False
 
 
 def _with_calendar(lp, n: int, k: int, soc_col: int, lines: list[tuple[float, float]]):

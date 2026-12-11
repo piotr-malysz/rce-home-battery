@@ -52,10 +52,10 @@ def test_dynamic_energy_price_series():
     assert bill["distribution_cost"] == pytest.approx(0.2)
 
 
-def test_deposit_shadow_price_counts_open_balance_at_refund_share():
+def test_deposit_shadow_price_counts_open_balance_at_refund_value():
     from rcebattery.tariffs import deposit_shadow_price
 
     flows = monthly_flows(["2026-06"], [0.0], [100.0])
     bill = settle(flows, pd.Series(1.0, index=flows.index), ImportTariff(energy_price=0.6, distribution_variable=0.0))
-    # nothing used, 123 PLN open, valued at 30%
-    assert deposit_shadow_price(bill) == pytest.approx(0.30)
+    # nothing used, 123 PLN open; the refund cap pays 30% of the 100 PLN export value, 30 PLN of 123
+    assert deposit_shadow_price(bill) == pytest.approx(0.30 / 1.23)

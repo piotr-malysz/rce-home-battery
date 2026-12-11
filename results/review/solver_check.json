@@ -1,0 +1,13 @@
+{
+ "household": "h01",
+ "highspy": {
+  "cost_pln": 267.5373579853196,
+  "seconds": 5,
+  "discharge_kwh": 1899.844736046045
+ },
+ "scipy linprog": {
+  "cost_pln": 267.41830079782454,
+  "seconds": 7,
+  "discharge_kwh": 1899.6826091243795
+ }
+}

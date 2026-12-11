@@ -1,0 +1,511 @@
+{
+ "deficit above battery power (74 households)": {
+  "pv1": {
+   "2.5 kWh": {
+    "median share of steps with deficit > P": 0.0453,
+    "median share of deficit energy in those steps": 0.3008,
+    "median share of steps, 7-day-mean forecast > P": 0.0171,
+    "households breaking 2.2x PV power": 0
+   },
+   "5 kWh": {
+    "median share of steps with deficit > P": 0.0082,
+    "median share of deficit energy in those steps": 0.0866,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 0
+   },
+   "7.5 kWh": {
+    "median share of steps with deficit > P": 0.0012,
+    "median share of deficit energy in those steps": 0.0138,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 1
+   },
+   "10 kWh": {
+    "median share of steps with deficit > P": 0.0001,
+    "median share of deficit energy in those steps": 0.002,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 2
+   },
+   "20 kWh": {
+    "median share of steps with deficit > P": 0.0,
+    "median share of deficit energy in those steps": 0.0,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 37
+   }
+  },
+  "pv1.5": {
+   "2.5 kWh": {
+    "median share of steps with deficit > P": 0.0413,
+    "median share of deficit energy in those steps": 0.2838,
+    "median share of steps, 7-day-mean forecast > P": 0.0169,
+    "households breaking 2.2x PV power": 0
+   },
+   "5 kWh": {
+    "median share of steps with deficit > P": 0.0076,
+    "median share of deficit energy in those steps": 0.0846,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 0
+   },
+   "7.5 kWh": {
+    "median share of steps with deficit > P": 0.001,
+    "median share of deficit energy in those steps": 0.0137,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 0
+   },
+   "10 kWh": {
+    "median share of steps with deficit > P": 0.0001,
+    "median share of deficit energy in those steps": 0.0019,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 1
+   },
+   "20 kWh": {
+    "median share of steps with deficit > P": 0.0,
+    "median share of deficit energy in those steps": 0.0,
+    "median share of steps, 7-day-mean forecast > P": 0.0,
+    "households breaking 2.2x PV power": 7
+   }
+  }
+ },
+ "C1 forfeits deposit (share of 74 households)": {
+  "pv1": 0.0,
+  "pv1.5": 1.0
+ },
+ "cache check (H3, C1, one household)": {
+  "household": "h01",
+  "rows": 16,
+  "max abs cost difference, PLN": 0.0
+ },
+ "households run": [
+  "h01",
+  "h26",
+  "h40",
+  "h50",
+  "h59"
+ ],
+ "per household": [
+  {
+   "household": "h01",
+   "C1 10": {
+    "saving": 562.8397641384075,
+    "net": -625.0349773098436
+   },
+   "C* 10 as run": {
+    "saving": 880.5371580487083,
+    "net": -245.02172721219358
+   },
+   "C3b 10 as run": {
+    "saving": 781.0768557385993,
+    "net": -302.91590303928183
+   },
+   "netting C1": {
+    "steps with import and export": 0.1108162100456621,
+    "kWh both ways": 14.52693938633901,
+    "bill gross minus netted": 10.24637360136387,
+    "standby kWh while PV exports": 14.561250000000005,
+    "standby kWh": 44.14875
+   },
+   "netting C*": {
+    "steps with import and export": 0.1182648401826484,
+    "kWh both ways": 22.79932457375105,
+    "bill gross minus netted": 7.587903166740944,
+    "standby kWh while PV exports": 14.696250000000006,
+    "standby kWh": 53.06999999999999
+   },
+   "netting C3b": {
+    "steps with import and export": 0.2050228310502283,
+    "kWh both ways": 91.77228979908581,
+    "bill gross minus netted": 8.021054548895222,
+    "standby kWh while PV exports": 24.900000000000006,
+    "standby kWh": 80.4
+   },
+   "C* 10 fixed": {
+    "saving": 880.737530108873,
+    "net": -244.9125247959114
+   },
+   "C3b 10 fixed": {
+    "saving": 781.0768557385993,
+    "net": -302.91590303928183
+   },
+   "C1 2.5": {
+    "saving": 159.62451901147608,
+    "net": -184.03961809566226
+   },
+   "C* 2.5 as run": {
+    "saving": 441.34352344155957,
+    "net": 98.46073255882987
+   },
+   "C3b 2.5 as run": {
+    "saving": 378.4121834485104,
+    "net": 54.28643343891065
+   },
+   "C* 2.5 fixed": {
+    "saving": 443.69456868733414,
+    "net": 101.97073734453255
+   },
+   "C3b 2.5 fixed": {
+    "saving": 378.4343770194441,
+    "net": 54.34668009305716
+   },
+   "C* lambda passes": {
+    "months below 1 per pass": [
+     0,
+     6,
+     5,
+     6,
+     5,
+     6
+    ],
+    "cost per pass": [
+     212.8,
+     267.5,
+     244.9,
+     267.5,
+     244.9
+    ]
+   },
+   "leap shift": {
+    "cost as run": 585.2347518956204,
+    "cost shifted by calendar years": 585.3341056711471
+   }
+  },
+  {
+   "household": "h26",
+   "C1 10": {
+    "saving": 757.7897681427401,
+    "net": -477.39279570852455
+   },
+   "C* 10 as run": {
+    "saving": 1071.1823879529252,
+    "net": -136.01614253249795
+   },
+   "C3b 10 as run": {
+    "saving": 982.1725705090762,
+    "net": -166.42811511813125
+   },
+   "netting C1": {
+    "steps with import and export": 0.11218607305936074,
+    "kWh both ways": 14.728341966247608,
+    "bill gross minus netted": 10.042410968853233,
+    "standby kWh while PV exports": 14.741250000000004,
+    "standby kWh": 45.64125
+   },
+   "netting C*": {
+    "steps with import and export": 0.13892694063926941,
+    "kWh both ways": 20.678330017219334,
+    "bill gross minus netted": 6.636134045417009,
+    "standby kWh while PV exports": 17.53875,
+    "standby kWh": 56.31
+   },
+   "netting C3b": {
+    "steps with import and export": 0.2144691780821918,
+    "kWh both ways": 107.95732238895171,
+    "bill gross minus netted": 13.258393996179848,
+    "standby kWh while PV exports": 26.30250000000001,
+    "standby kWh": 83.89500000000001
+   },
+   "C* 10 fixed": {
+    "saving": 1071.3723144334679,
+    "net": -135.83669305847957
+   },
+   "C3b 10 fixed": {
+    "saving": 982.1725705090762,
+    "net": -166.42811511813125
+   },
+   "C1 2.5": {
+    "saving": 135.18918875603163,
+    "net": -214.89018468251163
+   },
+   "C* 2.5 as run": {
+    "saving": 474.02918345716466,
+    "net": 125.80408135893333
+   },
+   "C3b 2.5 as run": {
+    "saving": 373.62437469339466,
+    "net": 48.425636957949166
+   },
+   "C* 2.5 fixed": {
+    "saving": 480.56688277838805,
+    "net": 134.48688015700077
+   },
+   "C3b 2.5 fixed": {
+    "saving": 373.6013308530721,
+    "net": 48.59271129873588
+   },
+   "C* lambda passes": {
+    "months below 1 per pass": [
+     0,
+     6,
+     5,
+     6,
+     5,
+     6
+    ],
+    "cost per pass": [
+     305.5,
+     349.1,
+     322.2,
+     349.1,
+     322.2
+    ]
+   },
+   "leap shift": {
+    "cost as run": 662.5142041094114,
+    "cost shifted by calendar years": 661.9871123418337
+   }
+  },
+  {
+   "household": "h40",
+   "C1 10": {
+    "saving": 612.2328948644092,
+    "net": -610.885220812087
+   },
+   "C* 10 as run": {
+    "saving": 936.2612160832864,
+    "net": -232.89206186983438
+   },
+   "C3b 10 as run": {
+    "saving": 857.2590109826684,
+    "net": -260.3378403490136
+   },
+   "netting C1": {
+    "steps with import and export": 0.12699771689497716,
+    "kWh both ways": 16.65706026096995,
+    "bill gross minus netted": 11.07357735502228,
+    "standby kWh while PV exports": 16.6875,
+    "standby kWh": 47.962500000000006
+   },
+   "netting C*": {
+    "steps with import and export": 0.13547374429223744,
+    "kWh both ways": 21.035397174147132,
+    "bill gross minus netted": 6.738514208118659,
+    "standby kWh while PV exports": 17.0475,
+    "standby kWh": 57.37875
+   },
+   "netting C3b": {
+    "steps with import and export": 0.21001712328767122,
+    "kWh both ways": 77.82250950850162,
+    "bill gross minus netted": 5.185509706852429,
+    "standby kWh while PV exports": 25.586250000000007,
+    "standby kWh": 82.57875
+   },
+   "C* 10 fixed": {
+    "saving": 936.2612160832864,
+    "net": -232.89206186983438
+   },
+   "C3b 10 fixed": {
+    "saving": 857.2590109826684,
+    "net": -260.3378403490136
+   },
+   "C1 2.5": {
+    "saving": 154.6642967118196,
+    "net": -195.50237496784166
+   },
+   "C* 2.5 as run": {
+    "saving": 418.8319312662363,
+    "net": 73.85983288013779
+   },
+   "C3b 2.5 as run": {
+    "saving": 398.78725084126506,
+    "net": 73.39135920302004
+   },
+   "C* 2.5 fixed": {
+    "saving": 422.46632693521144,
+    "net": 77.88375820405656
+   },
+   "C3b 2.5 fixed": {
+    "saving": 398.7463956762085,
+    "net": 73.56602608380956
+   },
+   "C* lambda passes": {
+    "months below 1 per pass": [
+     0,
+     6,
+     5,
+     6,
+     5,
+     6
+    ],
+    "cost per pass": [
+     250.0,
+     306.7,
+     283.0,
+     306.7,
+     283.0
+    ]
+   },
+   "leap shift": {
+    "cost as run": 630.7124079680166,
+    "cost shifted by calendar years": 630.7931131006428
+   }
+  },
+  {
+   "household": "h50",
+   "C1 10": {
+    "saving": 739.0477115584044,
+    "net": -506.56064708497684
+   },
+   "C* 10 as run": {
+    "saving": 1049.3302938088877,
+    "net": -160.85311731051456
+   },
+   "C3b 10 as run": {
+    "saving": 973.2418165665015,
+    "net": -181.71796826859259
+   },
+   "netting C1": {
+    "steps with import and export": 0.1271404109589041,
+    "kWh both ways": 16.68779155071352,
+    "bill gross minus netted": 10.887844997620277,
+    "standby kWh while PV exports": 16.706250000000004,
+    "standby kWh": 47.55375
+   },
+   "netting C*": {
+    "steps with import and export": 0.1512271689497717,
+    "kWh both ways": 22.91421791618028,
+    "bill gross minus netted": 7.29731324186173,
+    "standby kWh while PV exports": 19.04625,
+    "standby kWh": 58.529999999999994
+   },
+   "netting C3b": {
+    "steps with import and export": 0.22011986301369862,
+    "kWh both ways": 87.15639224563103,
+    "bill gross minus netted": 11.095800937988201,
+    "standby kWh while PV exports": 27.000000000000007,
+    "standby kWh": 82.455
+   },
+   "C* 10 fixed": {
+    "saving": 1049.3302938088877,
+    "net": -160.84970725910307
+   },
+   "C3b 10 fixed": {
+    "saving": 973.2418165665015,
+    "net": -181.71796826859259
+   },
+   "C1 2.5": {
+    "saving": 117.5579528632395,
+    "net": -234.01225311395746
+   },
+   "C* 2.5 as run": {
+    "saving": 450.2545949571837,
+    "net": 102.08217910612069
+   },
+   "C3b 2.5 as run": {
+    "saving": 403.07574373013586,
+    "net": 76.76451406627768
+   },
+   "C* 2.5 fixed": {
+    "saving": 451.2896380175289,
+    "net": 103.8558059231853
+   },
+   "C3b 2.5 fixed": {
+    "saving": 403.07573701786805,
+    "net": 76.74812000317553
+   },
+   "C* lambda passes": {
+    "months below 1 per pass": [
+     0,
+     6,
+     5,
+     5,
+     5,
+     5
+    ],
+    "cost per pass": [
+     296.1,
+     343.4,
+     318.1,
+     339.3,
+     318.1
+    ]
+   },
+   "leap shift": {
+    "cost as run": 653.6735758644797,
+    "cost shifted by calendar years": 653.6841866104037
+   }
+  },
+  {
+   "household": "h59",
+   "C1 10": {
+    "saving": 781.1285517885176,
+    "net": -507.7349880390666
+   },
+   "C* 10 as run": {
+    "saving": 1283.79852597841,
+    "net": 3.4985258336839706
+   },
+   "C3b 10 as run": {
+    "saving": 1085.2792200986544,
+    "net": -129.41110034843814
+   },
+   "netting C1": {
+    "steps with import and export": 0.14797374429223745,
+    "kWh both ways": 19.417644915168886,
+    "bill gross minus netted": 12.735896532674133,
+    "standby kWh while PV exports": 19.44375,
+    "standby kWh": 56.01
+   },
+   "netting C*": {
+    "steps with import and export": 0.1831906392694064,
+    "kWh both ways": 27.153948011363244,
+    "bill gross minus netted": 9.355589018874525,
+    "standby kWh while PV exports": 23.85750000000001,
+    "standby kWh": 68.72625
+   },
+   "netting C3b": {
+    "steps with import and export": 0.25844748858447486,
+    "kWh both ways": 77.5881760496004,
+    "bill gross minus netted": 17.2885107616313,
+    "standby kWh while PV exports": 32.19375,
+    "standby kWh": 90.16499999999999
+   },
+   "C* 10 fixed": {
+    "saving": 1284.4857628853606,
+    "net": 4.277887903556348
+   },
+   "C3b 10 fixed": {
+    "saving": 1085.2792200986544,
+    "net": -129.41110034843814
+   },
+   "C1 2.5": {
+    "saving": 119.44629936985166,
+    "net": -241.3393202845363
+   },
+   "C* 2.5 as run": {
+    "saving": 496.85438537924733,
+    "net": 144.18446931401002
+   },
+   "C3b 2.5 as run": {
+    "saving": 387.27994337471955,
+    "net": 59.08319663863989
+   },
+   "C* 2.5 fixed": {
+    "saving": 507.838746955106,
+    "net": 157.27112308757836
+   },
+   "C3b 2.5 fixed": {
+    "saving": 387.75672311255494,
+    "net": 60.6806380162941
+   },
+   "C* lambda passes": {
+    "months below 1 per pass": [
+     0,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    "cost per pass": [
+     751.7,
+     704.6,
+     735.1,
+     704.6,
+     735.1
+    ]
+   },
+   "leap shift": {
+    "cost as run": 1207.227406578811,
+    "cost shifted by calendar years": 1201.3533689315946
+   }
+  }
+ ]
+}

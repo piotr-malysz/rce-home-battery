@@ -133,6 +133,17 @@ results/costs/summary.md.
 The article draft is in paper/draft.md, a Markdown export of the working draft; its two charts appear there as
 placeholders. Next: review of the draft, and the further work listed at its end.
 
+## Review of 2026-12-11, in short
+
+An outside review raised 33 questions; answers with evidence are in `results/review/answers.md` and the fix plan
+is registered in PLAN.md before any rerun. Real bugs: the LP forbade discharge to the house in quarter-hours where
+the deficit exceeds the battery's power (under 15 PLN/yr), C*'s deposit iteration oscillates and kept the worse of
+two plans (C* about 47 PLN/yr too low, so it is a benchmark, not an upper bound), and the registered quarter-hour
+netting was never implemented (under 20 PLN/yr). Design issues: λ and g_ref came from the scored year, the wear
+cost is an average rather than a marginal, the export floor adds wear that cancels, the 2.2x power rule and the
+PME2 rule of 2 kWh per kWp were not applied (the latter removes the subsidy at 10 kWh for 26 of 74 households at
+PV 1.0). The negative NPV is not expected to change.
+
 ## Usage
 
 ```bash
