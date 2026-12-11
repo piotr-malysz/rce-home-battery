@@ -6,7 +6,8 @@ repeated three years, third year counted). RCE from PSE, PV from Open-Meteo weat
 10 kWh / 5 kW, G11 2026 tariff (energy 0.62, distribution
 0.40 PLN/kWh gross), net-billing at RCE x 1.23 with 12-month deposit and 30 % refund cap. Ageing
 cost = replacement cost (70% of 2,000 PLN/kWh) x fade / 20 %.
-Stage 1 has no forecast-driven controller, so H1 and H2 are not tested; C* bounds what any controller can add.
+Stage 1 has no forecast-driven controller, so H1 and H2 are not tested; C* is a perfect-foresight benchmark, not an
+upper bound (linear deposit values, losses outside the LP, daily horizon).
 
 ## Inputs over the report window
 
@@ -21,46 +22,46 @@ Stage 1 has no forecast-driven controller, so H1 and H2 are not tested; C* bound
 
 ## PV 1 kWp per MWh of annual load (median 4.5 kWp)
 
-Bill without a battery (C0), steady state: 1,556 (1,250 to 1,766) PLN/yr; deposit lambda 1.00;
+Bill without a battery (C0), steady state: 1,551 (1,253 to 1,768) PLN/yr; deposit lambda 1.00;
 forfeited 0 PLN/yr.
 
 ### Yearly bill saving against C0, PLN (median, interquartile range)
 
 | controller | saving, best device | saving, median device | saving, worst device | battery export, kWh | lambda | forfeited, PLN |
 |---|---|---|---|---|---|---|
-| C1 | 801 (659 to 887) | 734 (597 to 821) | 531 (396 to 611) | 0 | 1.00 | 0 |
-| Cstar_0 | 1,192 (1,007 to 1,301) | 1,135 (977 to 1,252) | 1,017 (870 to 1,102) | 983 | 0.70 | 513 |
-| Cstar_head | 1,165 (967 to 1,275) | 1,106 (932 to 1,225) | 965 (798 to 1,051) | 694 | 0.73 | 433 |
-| Cstar_high | 963 (811 to 1,023) | 857 (737 to 933) | 652 (520 to 739) | 372 | 0.81 | 93 |
+| C1 | 801 (659 to 889) | 745 (605 to 828) | 585 (440 to 657) | 0 | 1.00 | 0 |
+| Cstar_0 | 1,194 (1,040 to 1,312) | 1,166 (1,013 to 1,276) | 1,059 (894 to 1,146) | 1,105 | 0.68 | 630 |
+| Cstar_head | 1,188 (1,030 to 1,308) | 1,160 (1,004 to 1,272) | 1,053 (890 to 1,140) | 1,201 | 0.68 | 691 |
+| Cstar_high | 1,077 (929 to 1,162) | 1,044 (894 to 1,128) | 886 (725 to 977) | 1,085 | 0.71 | 734 |
 
 ### After ageing: headline model (naumann_lfp, lab), median device, PLN/yr
 
 | controller | EFC/yr | mean SoC | fade, pp/yr | calendar share | saving | ageing cost | net value |
 |---|---|---|---|---|---|---|---|
-| C1 | 185 | 0.48 | 1.79 | 0.73 | 734 (597 to 821) | 1,250 (1,217 to 1,282) | -522 (-622 to -451) |
-| Cstar_0 | 253 | 0.33 | 1.80 | 0.65 | 1,135 (977 to 1,252) | 1,262 (1,223 to 1,290) | -120 (-247 to -30) |
-| Cstar_head | 225 | 0.33 | 1.75 | 0.66 | 1,106 (932 to 1,225) | 1,225 (1,169 to 1,261) | -114 (-237 to -30) |
-| Cstar_high | 157 | 0.28 | 1.56 | 0.69 | 857 (737 to 933) | 1,093 (1,024 to 1,132) | -231 (-294 to -189) |
+| C1 | 185 | 0.48 | 1.79 | 0.73 | 745 (605 to 828) | 1,251 (1,217 to 1,283) | -513 (-610 to -437) |
+| Cstar_0 | 252 | 0.34 | 1.82 | 0.65 | 1,166 (1,013 to 1,276) | 1,275 (1,234 to 1,304) | -100 (-223 to -13) |
+| Cstar_head | 241 | 0.34 | 1.81 | 0.65 | 1,160 (1,004 to 1,272) | 1,266 (1,241 to 1,297) | -95 (-242 to -12) |
+| Cstar_high | 184 | 0.31 | 1.71 | 0.66 | 1,044 (894 to 1,128) | 1,194 (1,147 to 1,219) | -150 (-255 to -87) |
 
 What perfect foresight adds over C1, net of ageing:
 
 | vs C1 | net value gained, PLN/yr | households better off |
 |---|---|---|
-| Cstar_0 | 389 (355 to 442) | 100% |
-| Cstar_head | 391 (371 to 444) | 100% |
-| Cstar_high | 293 (251 to 315) | 100% |
+| Cstar_0 | 406 (363 to 464) | 100% |
+| Cstar_head | 403 (354 to 463) | 100% |
+| Cstar_high | 352 (329 to 390) | 100% |
 
 ### Net value by ageing model and scenario (median, median device, PLN/yr; BLAST models aged for C1 and Cstar_head)
 
 | model | scenario | C1 | Cstar_0 | Cstar_head | Cstar_high |
 |---|---|---|---|---|---|
-| lfp_250ah | field | -686 | - | -439 | - |
-| lfp_250ah | lab | 163 | - | 499 | - |
-| lfp_sony_murata | field | -733 | - | -469 | - |
-| lfp_sony_murata | lab | -10 | - | 404 | - |
-| naumann_lfp | field | -786 | -383 | -370 | -459 |
-| naumann_lfp | lab | -522 | -120 | -114 | -231 |
-| naumann_lfp | pack | -936 | -534 | -516 | -590 |
+| lfp_250ah | field | -676 | - | -449 | - |
+| lfp_250ah | lab | 173 | - | 525 | - |
+| lfp_sony_murata | field | -722 | - | -485 | - |
+| lfp_sony_murata | lab | -1 | - | 434 | - |
+| naumann_lfp | field | -774 | -366 | -358 | -400 |
+| naumann_lfp | lab | -513 | -100 | -95 | -150 |
+| naumann_lfp | pack | -924 | -517 | -509 | -543 |
 
 ### H4: calendar share of 10-year fade under C1 (threshold 0.30)
 
@@ -78,60 +79,60 @@ What perfect foresight adds over C1, net of ageing:
 
 | controller | PME2 | 1,500 PLN/kWh | 2,000 PLN/kWh | 2,500 PLN/kWh | 3,000 PLN/kWh |
 |---|---|---|---|---|---|
-| C1 | no | -9,745 (0%) | -14,745 (0%) | -19,745 (0%) | -24,745 (0%) |
-| C1 | yes | -5,245 (0%) | -8,745 (0%) | -12,245 (0%) | -16,745 (0%) |
-| Cstar_0 | no | -6,882 (0%) | -11,882 (0%) | -16,882 (0%) | -21,882 (0%) |
-| Cstar_0 | yes | -2,382 (1%) | -5,882 (0%) | -9,382 (0%) | -13,882 (0%) |
-| Cstar_head | no | -7,072 (0%) | -12,072 (0%) | -17,072 (0%) | -22,072 (0%) |
-| Cstar_head | yes | -2,572 (1%) | -6,072 (0%) | -9,572 (0%) | -14,072 (0%) |
-| Cstar_high | no | -8,807 (0%) | -13,807 (0%) | -18,807 (0%) | -23,807 (0%) |
-| Cstar_high | yes | -4,307 (0%) | -7,807 (0%) | -11,307 (0%) | -15,807 (0%) |
+| C1 | no | -9,667 (0%) | -14,667 (0%) | -19,667 (0%) | -24,667 (0%) |
+| C1 | yes | -6,622 (0%) | -10,122 (0%) | -13,622 (0%) | -18,122 (0%) |
+| Cstar_0 | no | -6,662 (0%) | -11,662 (0%) | -16,662 (0%) | -21,662 (0%) |
+| Cstar_0 | yes | -3,629 (0%) | -7,307 (0%) | -10,807 (0%) | -15,307 (0%) |
+| Cstar_head | no | -6,703 (0%) | -11,703 (0%) | -16,703 (0%) | -21,703 (0%) |
+| Cstar_head | yes | -3,667 (0%) | -7,374 (0%) | -10,874 (0%) | -15,374 (0%) |
+| Cstar_high | no | -7,507 (0%) | -12,507 (0%) | -17,507 (0%) | -22,507 (0%) |
+| Cstar_high | yes | -4,544 (0%) | -8,102 (0%) | -11,602 (0%) | -16,102 (0%) |
 
 **H5** (no subsidy, 2,000 PLN/kWh, household with the median load h27, C1): NPV
--14,375 PLN, negative.
+-14,311 PLN, negative.
 
 ## PV 1.5 kWp per MWh of annual load (median 6.8 kWp)
 
-Bill without a battery (C0), steady state: 964 (772 to 1,119) PLN/yr; deposit lambda 0.76;
-forfeited 105 PLN/yr.
+Bill without a battery (C0), steady state: 963 (771 to 1,115) PLN/yr; deposit lambda 0.76;
+forfeited 111 PLN/yr.
 
 ### Yearly bill saving against C0, PLN (median, interquartile range)
 
 | controller | saving, best device | saving, median device | saving, worst device | battery export, kWh | lambda | forfeited, PLN |
 |---|---|---|---|---|---|---|
-| C1 | 776 (624 to 858) | 739 (587 to 825) | 636 (497 to 716) | 0 | 0.64 | 426 |
-| Cstar_0 | 1,032 (921 to 1,099) | 996 (883 to 1,065) | 877 (772 to 944) | 1,228 | 0.47 | 1,464 |
-| Cstar_head | 984 (860 to 1,062) | 945 (816 to 1,022) | 818 (679 to 888) | 685 | 0.49 | 1,326 |
-| Cstar_high | 783 (630 to 852) | 727 (583 to 797) | 569 (420 to 643) | 218 | 0.57 | 985 |
+| C1 | 776 (628 to 858) | 748 (595 to 832) | 681 (532 to 757) | 0 | 0.63 | 434 |
+| Cstar_0 | 1,036 (924 to 1,101) | 1,006 (889 to 1,071) | 896 (781 to 970) | 1,278 | 0.47 | 1,498 |
+| Cstar_head | 1,027 (913 to 1,091) | 996 (878 to 1,062) | 885 (770 to 957) | 993 | 0.47 | 1,485 |
+| Cstar_high | 838 (703 to 908) | 804 (672 to 871) | 690 (546 to 755) | 516 | 0.55 | 1,215 |
 
 ### After ageing: headline model (naumann_lfp, lab), median device, PLN/yr
 
 | controller | EFC/yr | mean SoC | fade, pp/yr | calendar share | saving | ageing cost | net value |
 |---|---|---|---|---|---|---|---|
-| C1 | 198 | 0.54 | 1.90 | 0.73 | 739 (587 to 825) | 1,331 (1,295 to 1,367) | -615 (-708 to -524) |
-| Cstar_0 | 299 | 0.35 | 1.92 | 0.64 | 996 (883 to 1,065) | 1,344 (1,314 to 1,373) | -348 (-439 to -292) |
-| Cstar_head | 240 | 0.35 | 1.83 | 0.65 | 945 (816 to 1,022) | 1,280 (1,238 to 1,312) | -334 (-429 to -276) |
-| Cstar_high | 163 | 0.29 | 1.58 | 0.68 | 727 (583 to 797) | 1,106 (1,040 to 1,159) | -398 (-475 to -348) |
+| C1 | 198 | 0.54 | 1.90 | 0.73 | 748 (595 to 832) | 1,331 (1,296 to 1,367) | -606 (-702 to -517) |
+| Cstar_0 | 297 | 0.35 | 1.92 | 0.64 | 1,006 (889 to 1,071) | 1,346 (1,319 to 1,377) | -343 (-432 to -284) |
+| Cstar_head | 266 | 0.35 | 1.90 | 0.64 | 996 (878 to 1,062) | 1,328 (1,304 to 1,355) | -328 (-430 to -276) |
+| Cstar_high | 185 | 0.31 | 1.69 | 0.67 | 804 (672 to 871) | 1,184 (1,130 to 1,211) | -396 (-476 to -331) |
 
 What perfect foresight adds over C1, net of ageing:
 
 | vs C1 | net value gained, PLN/yr | households better off |
 |---|---|---|
-| Cstar_0 | 257 (232 to 276) | 100% |
-| Cstar_head | 267 (248 to 293) | 100% |
-| Cstar_high | 216 (186 to 249) | 100% |
+| Cstar_0 | 257 (237 to 275) | 100% |
+| Cstar_head | 263 (244 to 284) | 100% |
+| Cstar_high | 205 (181 to 237) | 100% |
 
 ### Net value by ageing model and scenario (median, median device, PLN/yr; BLAST models aged for C1 and Cstar_head)
 
 | model | scenario | C1 | Cstar_0 | Cstar_head | Cstar_high |
 |---|---|---|---|---|---|
-| lfp_250ah | field | -774 | - | -689 | - |
-| lfp_250ah | lab | 109 | - | 306 | - |
-| lfp_sony_murata | field | -834 | - | -715 | - |
-| lfp_sony_murata | lab | -60 | - | 220 | - |
-| naumann_lfp | field | -900 | -631 | -601 | -633 |
-| naumann_lfp | lab | -615 | -348 | -334 | -398 |
-| naumann_lfp | pack | -1,062 | -794 | -757 | -768 |
+| lfp_250ah | field | -767 | - | -754 | - |
+| lfp_250ah | lab | 119 | - | 307 | - |
+| lfp_sony_murata | field | -823 | - | -777 | - |
+| lfp_sony_murata | lab | -55 | - | 241 | - |
+| naumann_lfp | field | -891 | -627 | -609 | -649 |
+| naumann_lfp | lab | -606 | -343 | -328 | -396 |
+| naumann_lfp | pack | -1,053 | -788 | -769 | -795 |
 
 ### H4: calendar share of 10-year fade under C1 (threshold 0.30)
 
@@ -149,15 +150,15 @@ What perfect foresight adds over C1, net of ageing:
 
 | controller | PME2 | 1,500 PLN/kWh | 2,000 PLN/kWh | 2,500 PLN/kWh | 3,000 PLN/kWh |
 |---|---|---|---|---|---|
-| C1 | no | -9,745 (0%) | -14,745 (0%) | -19,745 (0%) | -24,745 (0%) |
-| C1 | yes | -5,245 (0%) | -8,745 (0%) | -12,245 (0%) | -16,745 (0%) |
-| Cstar_0 | no | -7,912 (0%) | -12,912 (0%) | -17,912 (0%) | -22,912 (0%) |
-| Cstar_0 | yes | -3,412 (0%) | -6,912 (0%) | -10,412 (0%) | -14,912 (0%) |
-| Cstar_head | no | -8,252 (0%) | -13,252 (0%) | -18,252 (0%) | -23,252 (0%) |
-| Cstar_head | yes | -3,752 (0%) | -7,252 (0%) | -10,752 (0%) | -15,252 (0%) |
-| Cstar_high | no | -9,764 (0%) | -14,764 (0%) | -19,764 (0%) | -24,764 (0%) |
-| Cstar_high | yes | -5,264 (0%) | -8,764 (0%) | -12,264 (0%) | -16,764 (0%) |
+| C1 | no | -9,686 (0%) | -14,686 (0%) | -19,686 (0%) | -24,686 (0%) |
+| C1 | yes | -9,258 (0%) | -14,258 (0%) | -19,258 (0%) | -24,258 (0%) |
+| Cstar_0 | no | -7,837 (0%) | -12,837 (0%) | -17,837 (0%) | -22,837 (0%) |
+| Cstar_0 | yes | -7,475 (0%) | -12,475 (0%) | -17,475 (0%) | -22,475 (0%) |
+| Cstar_head | no | -7,908 (0%) | -12,908 (0%) | -17,908 (0%) | -22,908 (0%) |
+| Cstar_head | yes | -7,535 (0%) | -12,535 (0%) | -17,535 (0%) | -22,535 (0%) |
+| Cstar_high | no | -9,220 (0%) | -14,220 (0%) | -19,220 (0%) | -24,220 (0%) |
+| Cstar_high | yes | -8,900 (0%) | -13,900 (0%) | -18,900 (0%) | -23,900 (0%) |
 
 **H5** (no subsidy, 2,000 PLN/kWh, household with the median load h27, C1): NPV
--13,918 PLN, negative.
+-13,917 PLN, negative.
 

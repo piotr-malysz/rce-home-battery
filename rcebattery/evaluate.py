@@ -483,7 +483,8 @@ repeated three years, third year counted). RCE from PSE, PV from Open-Meteo weat
 {cfg.battery_kwh:g} kWh / {cfg.battery_kw:g} kW, G11 2026 tariff (energy {cfg.energy_price:.2f}, distribution
 {cfg.distribution:.2f} PLN/kWh gross), net-billing at RCE x 1.23 with 12-month deposit and 30 % refund cap. Ageing
 cost = replacement cost ({cfg.replacement_share:.0%} of {cfg.central_capex_per_kwh:,.0f} PLN/kWh) x fade / 20 %.
-Stage 1 has no forecast-driven controller, so H1 and H2 are not tested; C* bounds what any controller can add.
+Stage 1 has no forecast-driven controller, so H1 and H2 are not tested; C* is a perfect-foresight benchmark, not an
+upper bound (linear deposit values, losses outside the LP, daily horizon).
 
 ## Inputs over the report window
 
