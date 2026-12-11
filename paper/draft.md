@@ -37,11 +37,12 @@ The deposit, not cash, is what a prosumer earns, and it pays for energy only. Th
 
 - Each exported kWh credits RCE × 1.23 to a prosumer deposit; a negative RCE credits nothing.
 - A month's credit pays for purchased energy for 12 months, oldest first. It never pays for distribution or fixed charges.
-- After 12 months the unused rest is refunded up to 30 % of that month's export value, and the rest is forfeited. The model takes the export value without the 1.23 factor and lets a credit pay for energy bought in the month it was earned; both readings are flagged as open.
-- From 1 December 2026 a battery may have up to 2.2 times the PV power, provided PV and battery together export no more than the PV power. This export cap binds every controller.
-- Charging from the grid in order to export later is excluded; charging from the grid to serve the house later is allowed.
+- After 12 months the unused rest is refunded up to 30 % of that month's export value (RES act, art. 4(11a)), and the rest is forfeited. Whether that value includes the 1.23 factor is not settled in the sources found; the model takes the lower base, without it, and lets a credit pay for energy bought in the month it was earned. Both readings are flagged as open.
+- From 1 December 2026 a battery may have up to 2.2 times the PV power without its power being added to the installation's, provided PV and battery together export no more than the PV power (Dz.U. 2026 poz. 1347). Both limits bind every run: the battery's power is capped at 2.2 times the PV power, and exports at the PV power.
+- Charging from the grid in order to export later is excluded; lawyers' readings hold that grid energy in the battery is for the household's own use only. Charging from the grid to serve the house later is allowed, and the controller that does it never exports from the battery.
+- Import and export are netted within each quarter-hour at the meter.
 
-A marginal PLN of deposit is therefore worth 1 PLN when the household's purchases use it, but only 0.30 / 1.23 = 0.24 PLN when the month's credit overflows the refund cap. Every optimiser values exports at this monthly marginal value, learnt from a settled ledger.
+A marginal PLN of deposit is therefore worth 1 PLN when the household's purchases use it, but only 0.30 / 1.23 = 0.24 PLN when the month's credit overflows the refund cap. Every optimiser values exports at this monthly marginal value, read from a settled ledger. The forecast-driven controllers take it from self-consumption's ledger on the year before the scored one, so they use no information from the scored year; perfect foresight iterates on its own ledger.
 
 Import tariffs, 2026, gross (VAT 23 %, excise in the energy price), means over the four default sellers and five largest operators:
 
@@ -52,22 +53,22 @@ Import tariffs, 2026, gross (VAT 23 %, excise in the energy price), means over t
 | G12, night (13–15, 22–6) | 0.4665 | 0.1425 | 0.609 |
 | Dynamic | (hourly day-ahead price + 0.087) × 1.23 | G12 rates | varies |
 
-The dynamic formula is Enea's published 2026 price list. The main runs use these mean rates and the 13–15 and 22–6 layout. Section 9 repeats the comparison with each operator's own rates and zones, including PGE's summer afternoon hours of 15–17. Fixed monthly charges are left out throughout.
+The dynamic formula is Enea's published 2026 price list, one offer among several. It is billed on the hourly mean of quarter-hour RCE, which is set on the TGE day-ahead market, and the planner prices imports the same way; RCE was not checked against the TGE or ENTSO-E series. The main runs use these mean rates and the 13–15 and 22–6 layout. Section 9 repeats the comparison with each operator's own rates and zones, including PGE's summer afternoon hours of 15–17. Fixed monthly charges are left out throughout.
 
-The PME2 subsidy pays the lowest of 30 % of eligible cost, 800 PLN per kWh and 16,000 PLN, for batteries of at least 10 kWh with an energy manager and backup operation.
+The PME2 subsidy pays a net-billing prosumer the lowest of 30 % of eligible cost, 800 PLN per kWh and 16,000 PLN, for a battery of at least 10 kWh and at least 2 kWh per kWp of PV, with an energy manager and backup operation. The 19,000 PLN often quoted is the most per metering point, with a heat store and a hybrid inverter; neither is modelled. The 2 kWh per kWp rule rules out 10 kWh for 26 of the 74 households at PV 1.0 and for 61 at PV 1.5.
 
 ## 3. Data and methods
 
 Each household is simulated at quarter-hour resolution for 14 months and scored on the last 12, with ageing priced ex post. The ingredients:
 
 - **Loads:** the 74 HTW Berlin household profiles (1-minute data, 2010), mapped onto the Polish calendar by weekday and day of year at local clock time. The HTW profiles are not redistributed; only aggregates are published.
-- **PV:** Open-Meteo archive plane-of-array irradiance for Warsaw (35°, south) through a NOCT model scaled to PVGIS; 1,200 kWh per kWp in the scored year. PV is sized at 1.0 and 1.5 kWp per MWh of annual load.
+- **PV:** modelled, not measured: Open-Meteo archive plane-of-array irradiance for Warsaw (35°, south), hourly and held flat over its four quarter-hours, through a NOCT model scaled to PVGIS. The "actual" PV the forecasts are scored against is this model, so forecast errors are model against model and quarter-hour variability is missing. PV is sized at 1.0 and 1.5 kWp per MWh of annual load.
 - **Prices:** quarter-hour RCE from the PSE API. The test period runs from October 2025 to November 2026, scored from December 2025. Mean RCE was 0.569 PLN/kWh, 3.8 % of quarter-hours were negative, and the median daily evening-maximum minus midday-minimum spread was 0.69 PLN/kWh.
 - **Development period:** August 2024 to September 2025, with hourly RCE. Every controller revision was chosen there, never on the test period.
-- **Forecasts:** archived Open-Meteo forecast runs (Previous Runs API). Each hour takes the shortest lead whose run was out by decision time, with a 30-day bias correction. Load is the mean of the previous seven days. Prices are known for today, for tomorrow from 15:00, and by persistence before that.
-- **Plant:** a 10 kWh / 5 kW LFP battery, 5–100 % state of charge. Plans assume 95 % efficiency each way. Execution runs on three inverter archetypes from HTW's Stromspeicher-Inspektion 2026 (standby 4, 15 and 64 W, with part-load losses); results use the median one.
+- **Forecasts:** archived Open-Meteo forecast runs (Previous Runs API). Each hour takes the shortest lead whose run was out by decision time, counting a run as out 7 hours after its start, with a 30-day bias correction. Load is the mean of the previous seven days. Prices are known for today, for tomorrow from 15:00, and by persistence before that.
+- **Plant:** a 10 kWh / 5 kW LFP battery (power capped at 2.2 times the PV power), 5–100 % state of charge. Plans assume 95 % efficiency each way. Execution runs on three inverter archetypes from HTW's Stromspeicher-Inspektion 2026 (standby 4, 15 and 64 W, with part-load losses); results use the median one.
 - **Ageing:** the Naumann et al. LFP model as published (headline) and two NREL BLAST-Lite LFP models, each with lab, pack and field-fitted scalars. Cell temperature is 20 °C plus self-heating from a lumped thermal model. Ageing cost per year = replacement cost × fade / 20 %.
-- **Settlement:** the scored year's meter flows are repeated for three years and the third year's cash is the bill. Deposit lots are thus used, refunded or forfeited by the rules, and no open balance needs a value.
+- **Settlement:** the scored year's meter flows, netted per quarter-hour, are repeated for three calendar years and the third year's cash is the bill. Deposit lots are thus used, refunded or forfeited by the rules, and no open balance needs a value.
 
 The controllers, from no battery to perfect foresight:
 
@@ -76,13 +77,13 @@ The controllers, from no battery to perfect foresight:
 | C0 | – | No battery |
 | C1 | Present only | Charge from surplus, discharge into deficit (self-consumption) |
 | C1d | PV forecast, load profile | C1, but PV charges the battery only once 0.8 × the forecast surplus left in the day no longer exceeds the room in it |
-| C2 | Present prices | C1, plus battery export 16–22 h when its value beats import price + wear |
+| C2 | Present prices | C1, plus battery export 16–22 h when its value beats the import price |
 | C3 | Archived forecasts | Hourly LP over today and tomorrow, executed in modes on the device |
-| C3b | Archived forecasts | C3, with battery export only above import price + wear (0.188 PLN/kWh) |
+| C3b | Archived forecasts | C3, with battery export only where its value reaches the import price |
 | C4 | Forecast quantiles | C3b planned on PV at its 25 % and load at its 75 % quantile |
 | C5 | Archived forecasts | C3b with the calendar ageing cost of stored energy in the LP |
 | C3b-g | Archived forecasts | C3b with grid charging allowed and battery export forbidden |
-| C\* | Perfect foresight | Daily LP with the headline wear cost, deposit values iterated |
+| C\* | Perfect foresight | Daily LP with the headline wear cost, deposit values iterated, cheapest of up to five plans kept |
 
 ### Model equations
 
@@ -104,13 +105,13 @@ The marginal deposit value λ\_m is 1 when month m's lot is used or refunded in 
 e_t = e_{t-1} + \eta_c \big(E^{\mathrm{pv,ch}}_t + E^{\mathrm{gch}}_t\big) - \frac{E^{\mathrm{dis,load}}_t + E^{\mathrm{dis,exp}}_t}{\eta_d}, \qquad e_{\min} \le e_t \le e_{\max}
 ```
 
-The programme also enforces the PV split, the house balance and the power limits. Exports stay within the PV power, and PV and battery serve the house first: d\_t × E^dis,exp ≤ (PΔt − d\_t) × E^dis,load, where d\_t is the house deficit. The wear cost prices cycle ageing only; calendar ageing enters the objective only in C5 (below).
+The programme also enforces the PV split, the house balance and the power limits. Exports stay within the PV power, and PV and battery serve the house first: d\_t × E^dis,exp ≤ (PΔt − d\_t) × E^dis,load, where d\_t is the house deficit capped at the battery's PΔt. The wear cost prices cycle ageing only; calendar ageing enters the objective only in C5 (below).
 
 ```latex
-w = \frac{c_{\mathrm{repl}}\; q_{\mathrm{EFC}}}{0.2\; \eta_d} = \frac{1400 \times 2.55\cdot 10^{-5}}{0.2 \times 0.95} = 0.188\ \mathrm{PLN/kWh}
+w = \varepsilon\,\frac{c_{\mathrm{repl}}\; \bar q_{\mathrm{EFC}}}{0.2\; \eta_d} = 0.51 \times \frac{1400 \times 2.55\cdot 10^{-5}}{0.2 \times 0.95} = 0.096\ \mathrm{PLN/kWh}
 ```
 
-Here c\_repl = 1,400 PLN/kWh (70 % of 2,000) and q\_EFC is the fade per equivalent full cycle in the field check. C3b exports from the battery only where 1.23 λ\_m RCE\_t ≥ p\_t + w.
+Here c\_repl = 1,400 PLN/kWh (70 % of 2,000), q̄\_EFC is the average fade per equivalent full cycle over ten years in the field check, and ε is the elasticity of ten-year cycle loss to throughput: 0.51 for the square-root law of Naumann et al., 0.84 for BLAST-Lite lfp\_250ah. A planner that cycles a little more every day adds ε times the average cost per cycle, so w is the marginal wear cost. C3b exports from the battery only where 1.23 λ\_m RCE\_t ≥ p\_t: the discharge wear is paid whether the kWh goes to the grid now or to the house later.
 
 The Naumann et al. capacity loss, per unit, with T in kelvin, t in seconds and FEC in full equivalent cycles (cell Sony/Murata US26650FTC1):
 
@@ -127,10 +128,10 @@ Under changing stress each part grows as the square root of the summed squared s
 C5 adds a cost of holding energy to the LP. It is the calendar part above, linearised over a 10-year life with the one-year path repeated:
 
 ```latex
-c^{\mathrm{cal}}_t = A\,\breve g\!\left(\frac{e_t}{K}\right),\qquad A = \frac{K\,c_{\mathrm{repl}}}{0.2}\,\frac{k_T\,\Delta t}{2\sqrt{L\,g(0.35)}},\qquad g(s) = k_{\mathrm{SoC}}(s)^2
+c^{\mathrm{cal}}_t = A\,\breve g\!\left(\frac{e_t}{K}\right),\qquad A = \frac{K\,c_{\mathrm{repl}}}{0.2}\,\frac{k_T\,\Delta t}{2\sqrt{L\,g(0.37)}},\qquad g(s) = k_{\mathrm{SoC}}(s)^2
 ```
 
-Here ğ is the lower convex envelope of g on SoC 0.05–1 (the LP needs a convex cost), k\_T is the calendar rate at 20 °C, L = 10 years and Δt is one quarter-hour. For 10 kWh, A = 0.0334 PLN per step, so holding 1 kWh for a day costs 0.14 PLN below 70 % SoC and 1.13 PLN above 95 %. The linearisation matches the change in scored ageing to within 1 %.
+Here ğ is the lower convex envelope of g on SoC 0.05–1 (the LP needs a convex cost), k\_T is the calendar rate at 20 °C, L = 10 years, Δt is one quarter-hour and 0.37 is C3b's mean state of charge on the development year. For 10 kWh, A = 0.0334 PLN per step, so holding 1 kWh for a day costs 0.14 PLN below 70 % SoC and 1.13 PLN above 95 %. The linearisation matches the change in scored ageing to within 1 %.
 
 Cell temperature, inverter discharge losses (Schmidt–Sauer form) and PV output:
 
@@ -146,7 +147,7 @@ P_{\mathrm{loss}} = p_0 + k_1 P + k_2 P^2, \qquad k_1 = 0.0109,\quad k_2 = 6.95\
 P = s\,\frac{G}{1000}\big[1 + \gamma\,(T_{\mathrm{cell}} - 25)\big](1 - L), \qquad T_{\mathrm{cell}} = T_{\mathrm{air}} + \frac{G\,(\mathrm{NOCT}-20)}{800}
 ```
 
-Cell losses heating the pack are 2.5 % of the power through the cells. The PV parameters are γ = −0.0035 per K, NOCT = 45 °C, L = 0.14 and s = 0.981, fitted to PVGIS.
+Cell losses heating the pack are 2.5 % of the power through the cells. The PV parameters are γ = −0.0035 per K, NOCT = 45 °C, L = 0.14 and s = 0.980, fitted to PVGIS; air temperature per hour is the mean of the hour's start and end values.
 
 The yearly ageing cost (the net value of H1 and H2), and the NPV of capacity K with a fixed and a per-kWh cost:
 
@@ -154,7 +155,7 @@ The yearly ageing cost (the net value of H1 and H2), and the NPV of capacity K w
 A = c_{\mathrm{repl}}\, K\, \frac{\Delta Q_{\mathrm{year}}}{0.2}, \qquad \mathrm{NPV}(K) = -(F + vK) + S_{\mathrm{PME2}} + \sum_{y=1}^{N} \frac{S\big(K\,\mathrm{SoH}_{y-1/2}\big)}{(1+r)^y} - \sum_{y \in \mathcal{R}} \frac{vK\,(1-g)^y}{(1+r)^y}
 ```
 
-S(·) is the household's own saving curve, ℛ is the set of replacement years below 80 % state of health, and S\_PME2 = min(0.3 (F + vK), 800 K, 16,000) for K ≥ 10 kWh. The ageing cost A is an annual charge; it is never added to an NPV that already pays the capex.
+S(·) is the household's own saving curve, ℛ is the set of replacement years below 80 % state of health, and S\_PME2 = min(0.3 (F + vK), 800 K, 16,000) for K ≥ 10 kWh and K ≥ 2 kWh per kWp. Horizons past 10 years also credit the residual value below, so that a battery replaced late is not charged in full. The ageing cost A is an annual charge; it is never added to an NPV that already pays the capex.
 
 The residual-value sensitivity (Section 10) adds the life left above 80 % state of health at the horizon N, at the replacement price p\_repl per kWh and discounted:
 
@@ -164,7 +165,7 @@ R = \frac{p_{\mathrm{repl}}\, K\, \max\!\big(\mathrm{SoH}_N - 0.8,\ 0\big)}{0.2\
 
 ## 4. Pre-registration and test protocol
 
-The plan fixing hypotheses, controllers, periods and the evaluation was committed before any data were downloaded. Every later design was committed before its run.
+The plan fixing hypotheses, controllers, periods and the evaluation was committed before any data were downloaded. From the capacity sweep on, every design was committed before its run. Earlier, the designs of stage 2, C3b and C4 were committed together with their results, and one design review used June 2026 RCE, which lies in the test period. An outside review in December 2026 found errors in the code and inconsistencies in the method; the corrections were registered before any rerun, and every result below comes from the corrected pipeline. The earlier numbers are set against the new ones in the repository.
 
 The registered hypotheses:
 
@@ -187,7 +188,7 @@ The work ran in this order:
 6. C5 (H6) and the delayed-charging rule C1d developed on the development period, then scored once; C1d then run through the capacity, tariff and cost analyses.
 7. The NPV with residual value, and G11 and G12 per operator, each registered before its run.
 
-The forecast-driven controllers run on a stratified sample of 25 households (every third by annual load), for compute. H1, H2 and H6 use a weekly block bootstrap: 53 one-week blocks drawn jointly for all households, 2,000 replicates. Each household's resampled weekly bill difference is re-centred on its exact steady-state difference, and the interval is that of the median over households.
+The forecast-driven controllers run on a stratified sample of 25 households (every third by annual load), for compute. H1, H2 and H6 use a weekly block bootstrap: 53 one-week blocks, drawn within their season and jointly for all households, 2,000 replicates. Each household's resampled weekly bill difference is re-centred on its exact steady-state difference, the ageing difference is held at its yearly value, and the interval is that of the median over households. It answers how much a different year's weeks would move the result. The narrower interval from resampling households answers only how much the choice of households would.
 
 ## 5. Results: ageing and the value of a battery
 
