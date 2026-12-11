@@ -56,7 +56,7 @@ def test_optimum_ties_to_the_smaller_capacity_and_pme2_steps_at_10_kwh():
                   ("subsidy", (10.0, 2200.0))):
         for k, ak in zip(caps, a):
             rows.append({"household": hh, "pv_sizing": 1.0, "controller": "C1", "model": "m", "scenario": "s",
-                         "valuation": "none", "years": 10, "capacity_kwh": k, "a": ak, "b": k})
+                         "valuation": "none", "years": 10, "capacity_kwh": k, "a": ak, "b": k, "pv_kwp": 4.0})
     tab = NpvTable(pd.DataFrame(rows))
     o = tab.optimum(100.0).set_index("household")
     assert o.loc["pays", "k_opt"] == 10.0 and o.loc["pays", "npv_opt"] == pytest.approx(2000.0)
@@ -65,7 +65,7 @@ def test_optimum_ties_to_the_smaller_capacity_and_pme2_steps_at_10_kwh():
     plain, sub = tab.optimum(300.0).set_index("household"), tab.optimum(300.0, pme2=True).set_index("household")
     assert plain.loc["subsidy", "k_opt"] == 0.0  # 2200 - 3000 < 0
     assert sub.loc["subsidy", "k_opt"] == 10.0  # + 30 % of 3000
-    assert sub.loc["subsidy", "npv_opt"] == pytest.approx(2200.0 - 3000.0 + pme2_subsidy(3000.0, 10.0))
+    assert sub.loc["subsidy", "npv_opt"] == pytest.approx(2200.0 - 3000.0 + pme2_subsidy(3000.0, 10.0, 4.0))
     be = tab.break_even().set_index("household")["break_even"]
     assert be["pays"] == 390.0 and be["never"] == 0.0  # 1000 / 2.5 = 400 only breaks even, so 390 is the last
 
@@ -91,8 +91,8 @@ def test_cost_model_fixed_part_replacement_decline_and_break_even():
     flat = np.zeros_like(H3_PATH_T)
     t = cost_terms(SAVING, flat, 10.0, "valued", Finance())
     assert t["b"] == 0.0 and t["a"] == pytest.approx(450.0 * disc(10))
-    assert npv_cost(t["a"], t["b"], 10.0, 2000.0, 300.0, False) == pytest.approx(t["a"] - 5000.0)
-    v = break_even_per_kwh(t["a"], t["b"], 10.0, 2000.0, False)
+    assert npv_cost(t["a"], t["b"], 10.0, 2000.0, 300.0, False, 4.0) == pytest.approx(t["a"] - 5000.0)
+    v = break_even_per_kwh(t["a"], t["b"], 10.0, 2000.0, False, 4.0)
     assert v == pytest.approx((t["a"] - 2000.0) / 10.0, rel=1e-6)
     steep = 0.03 * H3_PATH_T  # below 80 % after year 7
     mid, repl, end = fade_schedule(steep, Finance())

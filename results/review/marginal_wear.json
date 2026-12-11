@@ -1,0 +1,64 @@
+{
+ "naumann_lfp lab": {
+  "median elasticity": 0.5131670194948623,
+  "median average fade per EFC": 2.6623131267431518e-05,
+  "households": [
+   {
+    "household": "h01",
+    "elasticity": 0.5131670194948631,
+    "avg_per_efc": 2.7696519772987353e-05
+   },
+   {
+    "household": "h26",
+    "elasticity": 0.5131670194948623,
+    "avg_per_efc": 2.6129702709442955e-05
+   },
+   {
+    "household": "h40",
+    "elasticity": 0.5131670194948623,
+    "avg_per_efc": 2.7648716866830715e-05
+   },
+   {
+    "household": "h50",
+    "elasticity": 0.5131670194948617,
+    "avg_per_efc": 2.6623131267431518e-05
+   },
+   {
+    "household": "h59",
+    "elasticity": 0.5131670194948604,
+    "avg_per_efc": 2.5486671603842285e-05
+   }
+  ]
+ },
+ "lfp_250ah field": {
+  "median elasticity": 0.8350970608499887,
+  "median average fade per EFC": 8.613718183213898e-05,
+  "households": [
+   {
+    "household": "h01",
+    "elasticity": 0.8371076958326955,
+    "avg_per_efc": 8.513770851117731e-05
+   },
+   {
+    "household": "h26",
+    "elasticity": 0.827209126238037,
+    "avg_per_efc": 8.679110863889752e-05
+   },
+   {
+    "household": "h40",
+    "elasticity": 0.8350970608499887,
+    "avg_per_efc": 8.613718183213898e-05
+   },
+   {
+    "household": "h50",
+    "elasticity": 0.8367291316477499,
+    "avg_per_efc": 8.600262742555496e-05
+   },
+   {
+    "household": "h59",
+    "elasticity": 0.827768740965914,
+    "avg_per_efc": 8.727589814220504e-05
+   }
+  ]
+ }
+}

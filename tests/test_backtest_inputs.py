@@ -32,10 +32,11 @@ def test_hold_steps_spreads_hourly_means_and_pv_model_behaves():
 
 
 def test_pme2_subsidy_rules():
-    assert pme2_subsidy(20_000, 10) == pytest.approx(6_000)  # 30 %
-    assert pme2_subsidy(30_000, 10) == pytest.approx(8_000)  # 800 PLN/kWh
-    assert pme2_subsidy(80_000, 25) == pytest.approx(16_000)  # cap
-    assert pme2_subsidy(20_000, 8) == 0.0  # below the 10 kWh floor
+    assert pme2_subsidy(20_000, 10, 4.5) == pytest.approx(6_000)  # 30 %
+    assert pme2_subsidy(30_000, 10, 5.0) == pytest.approx(8_000)  # 800 PLN/kWh; 10 kWh = 2 x 5 kWp still qualifies
+    assert pme2_subsidy(80_000, 25, 6.0) == pytest.approx(16_000)  # cap
+    assert pme2_subsidy(20_000, 8, 3.0) == 0.0  # below the 10 kWh floor
+    assert pme2_subsidy(30_000, 10, 6.8) == 0.0  # below 2 kWh per kWp (review of 2026-12-11, Q27)
 
 
 def _daily(start, days, imp, exp):

@@ -184,8 +184,15 @@ def main(argv: list[str] | None = None) -> None:
     co.add_argument("--tariff-cache", type=Path, default=Path("data/cache_tariffs"))
     co.add_argument("--cache", type=Path, default=Path("data/cache_costs"), help="low-wear reruns (analysis/cost_rerun.py)")
     co.add_argument("--out", type=Path, default=Path("results/costs"))
+    dv = sub.add_parser("dev-inputs", help="households on the development year, for causal deposit values")
+    dv.add_argument("--htw-zip", type=Path, required=True)
     args = parser.parse_args(argv)
-    if args.cmd == "operators":
+    if args.cmd == "dev-inputs":
+        from . import evaluate
+
+        evaluate.build_dev_inputs(args.htw_zip)
+        print(f"wrote {evaluate.DEV_INPUTS}")
+    elif args.cmd == "operators":
         import pandas as pd
 
         from . import evaluate

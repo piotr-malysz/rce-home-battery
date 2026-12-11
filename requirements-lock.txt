@@ -1,5 +1,6 @@
 certifi==2026.10.18
 charset-normalizer==3.5.1
+highspy==1.16.1  # the solver path the runs use (review of 2026-12-11, Q31)
 idna==3.20
 iniconfig==2.3.0
 numpy==2.5.3

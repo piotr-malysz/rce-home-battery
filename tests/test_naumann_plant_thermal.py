@@ -68,7 +68,8 @@ def test_lossless_device_equals_planning_model_and_standby_is_metered():
     with_standby = greedy(df, battery, site, Device(p0_w=0.0, standby_w=20.0, k1=0.0, k2_per_w=0.0,
                                                     eta_cell_discharge=0.95))
     idle = int((with_standby["standby"] > 0).sum())
-    extra = grid_flows(with_standby)["import_kwh"].sum() - grid_flows(plain)["import_kwh"].sum()
+    extra = (grid_flows(with_standby, net=False)["import_kwh"].sum()
+             - grid_flows(plain, net=False)["import_kwh"].sum())  # gross: standby is metered as import
     assert idle > 0 and extra == pytest.approx(idle * 0.020 * 0.25)
 
 
@@ -80,8 +81,8 @@ def test_devices_keep_balances_and_cost_energy(name):
     assert np.allclose(f["pv_load"] + f["pv_ch"] + f["pv_exp"] + f["curt"], df["pv_kwh"])
     assert np.allclose(f["pv_load"] + f["dis_load"] + f["imp"], df["load_kwh"])
     assert f["soc"].min() >= battery.e_min - 1e-9 and f["soc"].max() <= battery.e_max + 1e-9
-    plain_imp = grid_flows(greedy(df, battery, site))["import_kwh"].sum()
-    assert grid_flows(f)["import_kwh"].sum() > plain_imp
+    plain_imp = grid_flows(greedy(df, battery, site), net=False)["import_kwh"].sum()
+    assert grid_flows(f, net=False)["import_kwh"].sum() > plain_imp
 
 
 def test_execute_reproduces_a_plan_on_a_lossless_device_and_clips_on_a_lossy_one():

@@ -33,6 +33,8 @@ with and without the PME2 subsidy (``economics.npv``: saving scales with state o
 
 from __future__ import annotations
 
+import functools
+import pickle
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,14 +52,21 @@ from .tariffs import ImportTariff, NetBillingRules, marginal_deposit_value, sett
 
 PERIOD = ("2025-10-01", "2026-11-30")
 REPORT = ("2025-12-01", "2026-11-30")
+DEV_PERIOD = ("2024-08-01", "2025-09-30")  # the development data of the C3 revision protocol
+DEV_REPORT = ("2024-10-01", "2025-09-30")
+DEV_INPUTS = Path("data/dev_inputs.pkl")  # per household: pv_kwh per kWp, load_kwh, rce on DEV_PERIOD
+MAX_POWER_PER_KWP = 2.2  # battery power up to 2.2 x PV power without summing (RES act, from 2026-12-01)
 TZ = "Europe/Warsaw"
 LAT, LON = 52.23, 21.01
-PV_SCALE = 0.981
+PV_SCALE = 0.980  # refitted 2026-12-11 with hour-mean temperatures (analysis/pv_check.py; was 0.981)
 HEADLINE = ("naumann_lfp", "lab")
 HIGH = ("lfp_250ah", "field")
 EVAL_DEVICE = "median"
 ROOM_C = 20.0
 YEARS = 10
+
+
+HIGH_MARGINAL_SHARE = 0.84  # lfp_250ah field: elasticity 0.835 (analysis/marginal_wear.py, median of five)
 
 
 @dataclass(frozen=True)
@@ -73,23 +82,49 @@ class Config:
     replacement_share: float = 0.7
     discount_rate: float = 0.05
     end_of_life_fade: float = 0.20
-    # cycle fade per EFC (fraction) of the field check, fleet medians (results/fieldcheck/fade.csv)
+    # cycle fade per EFC (fraction) of the field check, fleet medians (results/fieldcheck/fade.csv): the AVERAGE over
+    # ten years
     cycle_fade_per_efc: dict = field(default_factory=lambda: {HEADLINE: 2.55e-5, HIGH: 8.74e-5})
+    # marginal / average cycle fade: the elasticity of ten-year cycle loss to throughput (review of 2026-12-11, Q4-5).
+    # Naumann's square-root law gives 0.5 at constant stress, 0.513 measured; BLAST lfp_250ah 0.835
+    # (analysis/marginal_wear.py, results/review/marginal_wear.json).
+    cycle_marginal_share: dict = field(default_factory=lambda: {HEADLINE: 0.51, HIGH: HIGH_MARGINAL_SHARE})
 
     @property
     def replacement_cost_per_kwh(self) -> float:
         return self.replacement_share * self.central_capex_per_kwh
 
     def wear_cost(self, combo: tuple[str, str]) -> float:
+        """Marginal ageing cost of discharging a kWh, for the planners: the average cost of a cycle times the
+        elasticity of cycle loss to throughput (before 2026-12-11 the average itself)."""
+        return self.cycle_marginal_share[combo] * self.wear_cost_average(combo)
+
+    def wear_cost_average(self, combo: tuple[str, str]) -> float:
         return wear_cost_per_kwh(self.replacement_cost_per_kwh, self.cycle_fade_per_efc[combo],
                                  self.end_of_life_fade)
 
+    def import_price(self) -> float:
+        """G11 energy plus variable distribution, PLN/kWh gross."""
+        return self.energy_price + self.distribution
 
-def pme2_subsidy(capex_pln: float, capacity_kwh: float) -> float:
-    """PME2 (call of 2026-10-20): the lowest of 30 % of eligible cost, 800 PLN/kWh and 16 000 PLN; 10 kWh minimum."""
-    if capacity_kwh < 10.0:
+
+def pme2_eligible(capacity_kwh: float, pv_kwp: float) -> bool:
+    """PME2 (call of 2026-10-20) funds a battery of at least 10 kWh and at least 2 kWh per kWp of the PV it serves
+    (review of 2026-12-11, Q27)."""
+    return capacity_kwh >= 10.0 - 1e-9 and capacity_kwh >= 2.0 * pv_kwp - 1e-9
+
+
+def pme2_subsidy(capex_pln: float, capacity_kwh: float, pv_kwp: float) -> float:
+    """PME2 for a net-billing prosumer: the lowest of 30 % of eligible cost, 800 PLN/kWh and 16 000 PLN, if eligible."""
+    if not pme2_eligible(capacity_kwh, pv_kwp):
         return 0.0
     return min(0.30 * capex_pln, 800.0 * capacity_kwh, 16_000.0)
+
+
+def make_battery(capacity_kwh: float, power_kw: float, pv_kwp: float, cfg: "Config") -> Battery:
+    """A battery whose power stays within ``MAX_POWER_PER_KWP`` x the PV power (review of 2026-12-11, Q23)."""
+    return Battery(capacity_kwh=capacity_kwh, power_kw=min(power_kw, MAX_POWER_PER_KWP * pv_kwp),
+                   soc_min=cfg.soc_min, soc_initial=cfg.soc_min)
 
 
 def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules: NetBillingRules,
@@ -97,12 +132,10 @@ def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules
     """Yearly bill in steady state: the meter flows and prices of one year repeated ``years`` times; the last year's
     cash (refunds included) is the cost. Also the marginal deposit value by calendar month, from the second-to-last
     year's lots, which have all expired by then."""
-    n_days = (grid.index[-1] - grid.index[0]).days + 1
     parts, prices = [], []
-    for k in range(years):
-        shift = pd.Timedelta(days=n_days * k)
-        parts.append(grid.set_axis(grid.index + shift))
-        prices.append(rce.set_axis(rce.index + shift))
+    for k in range(years):  # by calendar years, in UTC (review of 2026-12-11, Q32: 730 days put 2028 a day early)
+        parts.append(grid.set_axis(_add_years(grid.index, k)))
+        prices.append(rce.set_axis(_add_years(rce.index, k)))
     flows = pd.concat(parts)
     if tariff.varies:  # time-varying rates repeat with the window
         tariff = ImportTariff(
@@ -121,6 +154,10 @@ def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules
             "lambda_by_month": pd.Series(lam_m.to_numpy(), index=[p.month for p in lam_m.index])}
 
 
+def _add_years(index: pd.DatetimeIndex, k: int) -> pd.DatetimeIndex:
+    return (index.tz_convert("UTC") + pd.DateOffset(years=k)).tz_convert(index.tz) if k else index
+
+
 def _window(index: pd.DatetimeIndex, report: tuple[str, str] = REPORT) -> np.ndarray:
     return ((index >= pd.Timestamp(report[0], tz=TZ))
             & (index < pd.Timestamp(report[1], tz=TZ) + pd.Timedelta(days=1)))
@@ -135,6 +172,72 @@ def _score(df: pd.DataFrame, flows: pd.DataFrame, tariff: ImportTariff, rules: N
             "import_kwh": float(g["import_kwh"].sum()), "export_kwh": float(g["export_kwh"].sum()),
             "battery_export_kwh": float(flows.loc[win, "dis_exp"].sum()),
             "standby_kwh": float(flows.loc[win, "standby"].sum()) if "standby" in flows else 0.0}
+
+
+# --- Causal deposit values (review of 2026-12-11, Q13) ------------------------------------------------------------------
+
+def build_dev_inputs(htw_zip: Path, path: Path = DEV_INPUTS) -> None:
+    """Every household's inputs on the development data (``DEV_PERIOD``): PV per kWp, load, RCE. Pickled once for the
+    workers; the HTW profiles stay under data/ (not redistributed)."""
+    from .data import hold_steps, htw_households, map_profiles, open_meteo_tilted, pv_from_weather, rce
+
+    prices = rce(*DEV_PERIOD)
+    pv = hold_steps(pv_from_weather(open_meteo_tilted(LAT, LON, *DEV_PERIOD), scale=PV_SCALE), prices.index)
+    load = htw_households(Path(htw_zip))
+    loads = map_profiles(load, prices.index)
+    frames = {h: pd.DataFrame({"pv_kwh": pv.to_numpy(), "load_kwh": loads[h].to_numpy(), "rce": prices.to_numpy()},
+                              index=prices.index) for h in load.columns}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(pickle.dumps(frames))
+
+
+@functools.lru_cache(maxsize=1)
+def _dev_inputs() -> dict:
+    if not DEV_INPUTS.exists():
+        raise FileNotFoundError(f"{DEV_INPUTS} missing: run `rcebat dev-inputs --htw-zip ...` first")
+    return pickle.loads(DEV_INPUTS.read_bytes())
+
+
+def causal_lambda(name: str, kwp: float, battery: Battery, tariff_name: str = "G11", spread: float = 1.0
+                  ) -> pd.Series:
+    """Marginal deposit value by calendar month that a household learns before the scored year: C1's ledger, in
+    steady state, on the development year (``DEV_REPORT``: same household, PV size, battery and tariff, that year's
+    weather and RCE, the spread scaled by ``spread`` as in the scenario). Replaces the scored year's own C1 ledger,
+    which the causal controllers used before 2026-12-11."""
+    dv = _dev_inputs()[name]
+    price = dv["rce"] if spread == 1.0 else compress_spread(dv["rce"], spread)
+    d = dv.assign(pv_kwh=dv["pv_kwh"] * kwp, rce=price)
+    flows = greedy(d, battery, Site(export_cap_kw=kwp), DEVICES[EVAL_DEVICE])
+    return _score(d, flows, make_tariff(tariff_name, price), NetBillingRules(), DEV_REPORT)["_lambda_by_month"] \
+        .fillna(1.0)
+
+
+# --- C*: deposit values iterated on its own ledger (review of 2026-12-11, Q8) -------------------------------------------
+
+CSTAR_PASSES = 5
+
+
+def cstar_plan(d: pd.DataFrame, battery: Battery, site: Site, imp_s: pd.Series, lam0: pd.Series,
+               tariff: ImportTariff, rules: NetBillingRules, wear: float, battery_export: bool = True,
+               passes: int = CSTAR_PASSES) -> tuple[pd.DataFrame, pd.Series]:
+    """The perfect-foresight plan with exports valued at lambda_m x max(RCE, 0) x 1.23, lambda_m re-read from each
+    plan's own steady-state ledger. The iteration can cycle between plans, so up to ``passes`` plans are made
+    (stopping when a deposit-value set repeats) and the one with the lowest scored cost on the median device is kept.
+    Returns that plan and the deposit values it was made with."""
+    full_value = np.maximum(d["rce"], 0.0) * rules.correction_factor
+    month_of = d.index.month
+    lam, tried, best = lam0.fillna(1.0), [], None
+    for _ in range(passes):
+        price = pd.Series(lam.reindex(month_of).fillna(1.0).to_numpy(), index=d.index) * full_value
+        plan = perfect_foresight(d, battery, site, imp_s, price, wear_cost_per_kwh=wear, battery_export=battery_export)
+        sc = _score(d, execute(d, plan, battery, site, DEVICES[EVAL_DEVICE]), tariff, rules)
+        if best is None or sc["cost_pln"] < best[0] - 1e-9:
+            best = (sc["cost_pln"], plan, lam)
+        tried.append(lam)
+        lam = sc["_lambda_by_month"].fillna(1.0)
+        if any(np.allclose(lam.to_numpy(), x.reindex(lam.index).fillna(1.0).to_numpy()) for x in tried):
+            break
+    return best[1], best[2]
 
 
 def _ageing(flows: pd.DataFrame, win: np.ndarray, cap: float, soc_start: float, combos) -> list[dict]:
@@ -161,13 +264,9 @@ def run_household(name: str, df: pd.DataFrame, cfg: Config = Config()) -> tuple[
     """All sizings, controllers, devices and ageing combinations for one household. ``df``: pv_kwh per kWp,
     load_kwh, rce."""
     annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
-    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
-                      soc_initial=cfg.soc_min)
     tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
     rules = NetBillingRules()
     imp_p = tariff.marginal_price(df.index)
-    full_value = np.maximum(df["rce"], 0.0) * rules.correction_factor
-    month_of = df.index.month
     win = _window(df.index)
     first = int(np.argmax(win))
     runs, ageing = [], []
@@ -175,12 +274,14 @@ def run_household(name: str, df: pd.DataFrame, cfg: Config = Config()) -> tuple[
         kwp = round(sizing * annual_mwh, 1)
         d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
         site = Site(export_cap_kw=kwp)
-        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+        battery = make_battery(cfg.battery_kwh, cfg.battery_kw, kwp, cfg)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp,
+                "battery_kw": battery.power_kw}
 
-        def soc_start(flows):
+        def soc_start(flows, battery=battery):
             return float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh if first > 0 else cfg.soc_min
 
-        def add(label, dev_name, flows, extra=None):
+        def add(label, dev_name, flows, extra=None, base=base, d=d, battery=battery, soc_start=soc_start):
             sc = _score(d, flows, tariff, rules)
             lam_m = sc.pop("_lambda_by_month")
             runs.append({**base, "controller": label, "device": dev_name, **(extra or {}), **sc})
@@ -198,15 +299,7 @@ def run_household(name: str, df: pd.DataFrame, cfg: Config = Config()) -> tuple[
                 lam_c1 = lam
         for label, wear in (("Cstar_0", 0.0), ("Cstar_head", cfg.wear_cost(HEADLINE)),
                             ("Cstar_high", cfg.wear_cost(HIGH))):
-            lam_m = lam_c1.fillna(1.0)
-            for _ in range(2):  # plan, settle in steady state, revalue the deposit by month; at most two plans
-                plan_lam = lam_m
-                price = pd.Series(plan_lam.reindex(month_of).to_numpy(), index=d.index) * full_value
-                plan = perfect_foresight(d, battery, site, imp_p, price, wear_cost_per_kwh=wear)
-                sc = _score(d, execute(d, plan, battery, site, DEVICES[EVAL_DEVICE]), tariff, rules)
-                lam_m = sc["_lambda_by_month"].fillna(1.0)
-                if np.allclose(lam_m.to_numpy(), plan_lam.reindex(lam_m.index).to_numpy()):
-                    break
+            plan, plan_lam = cstar_plan(d, battery, site, imp_p, lam_c1, tariff, rules, wear)
             for dev_name, dev in DEVICES.items():
                 add(label, dev_name, execute(d, plan, battery, site, dev),
                     {"wear_cost": wear, "months_export_capped": int((plan_lam < 1).sum())})
@@ -228,7 +321,8 @@ def economics(runs: pd.DataFrame, ageing: pd.DataFrame, cfg: Config = Config()) 
         for capex in cfg.capex_per_kwh:
             total = capex * cfg.battery_kwh
             for sub in (False, True):
-                inv = Investment(capex_pln=total, subsidy_pln=pme2_subsidy(total, cfg.battery_kwh) if sub else 0.0,
+                inv = Investment(capex_pln=total,
+                                 subsidy_pln=pme2_subsidy(total, cfg.battery_kwh, r["pv_kwp"]) if sub else 0.0,
                                  discount_rate=cfg.discount_rate, years=YEARS, replacement_soh=1 - cfg.end_of_life_fade,
                                  replacement_cost_share=cfg.replacement_share)
                 rows.append({"household": r["household"], "pv_sizing": r["pv_sizing"],
@@ -430,18 +524,17 @@ def run_household_stage2(name: str, df: pd.DataFrame, pv_forecast, cfg: Config =
     """C2 (every device) and C3 (median device) with the stage 1 scoring; C0 is rerun as the saving reference and
     C1 on the median device for the deposit values the causal controllers learn from.
 
-    C3 runs twice, as C* does: ``C3_naive`` plans with the deposit values of C1's ledger, ``C3`` with those of
-    ``C3_naive``'s own ledger (what the household would learn from a year of its own bills)."""
+    Deposit values: causal, from C1's ledger on the development year (``causal_lambda``). The registered second pass
+    of C3 on ``C3_naive``'s own ledger used the scored year and is dropped (review of 2026-12-11, Q13): C3 is
+    ``C3_naive``. C2's threshold is the import price; the wear of discharging is paid either way (Q6)."""
     from .mpc import c2_rule, c3_mpc
 
     annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
-    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
-                      soc_initial=cfg.soc_min)
     tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
     rules = NetBillingRules()
     imp_p = tariff.marginal_price(df.index).to_numpy(float)
     wear = cfg.wear_cost(HEADLINE)
-    threshold = cfg.energy_price + cfg.distribution + wear  # export beats serving the house later, after wear
+    threshold = cfg.import_price()  # export beats serving the house later
     month = df.index.tz_convert(TZ).month.to_numpy()
     win = _window(df.index)
     first = int(np.argmax(win))
@@ -450,9 +543,11 @@ def run_household_stage2(name: str, df: pd.DataFrame, pv_forecast, cfg: Config =
         kwp = round(sizing * annual_mwh, 1)
         d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
         site = Site(export_cap_kw=kwp)
-        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+        battery = make_battery(cfg.battery_kwh, cfg.battery_kw, kwp, cfg)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp,
+                "battery_kw": battery.power_kw}
 
-        def add(label, dev_name, flows, extra=None, base=base):
+        def add(label, dev_name, flows, extra=None, base=base, d=d, battery=battery):
             sc = _score(d, flows, tariff, rules)
             lam_m = sc.pop("_lambda_by_month")
             runs.append({**base, "controller": label, "device": dev_name, **(extra or {}), **sc})
@@ -465,16 +560,16 @@ def run_household_stage2(name: str, df: pd.DataFrame, pv_forecast, cfg: Config =
             return lam_m
 
         add("C0", "-", no_battery(d, site))
-        lam_m = add("C1", EVAL_DEVICE, greedy(d, battery, site, DEVICES[EVAL_DEVICE])).fillna(1.0)
+        add("C1", EVAL_DEVICE, greedy(d, battery, site, DEVICES[EVAL_DEVICE]))
+        lam_m = causal_lambda(name, kwp, battery)
         value = lam_m.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1] * 1.23 * np.maximum(d["rce"], 0.0)
         for dev_name, dev in DEVICES.items():
             add("C2", dev_name, c2_rule(d, battery, site, dev, value.to_numpy(), threshold),
                 {"threshold": threshold})
         if with_c3:
-            lam_naive = add("C3_naive", EVAL_DEVICE, c3_mpc(d, battery, site, DEVICES[EVAL_DEVICE], imp_p, lam_m,
-                                                            wear, pv_forecast, kwp), {"wear_cost": wear}).fillna(1.0)
-            add("C3", EVAL_DEVICE, c3_mpc(d, battery, site, DEVICES[EVAL_DEVICE], imp_p, lam_naive, wear,
-                                          pv_forecast, kwp), {"wear_cost": wear})
+            c3 = c3_mpc(d, battery, site, DEVICES[EVAL_DEVICE], imp_p, lam_m, wear, pv_forecast, kwp)
+            add("C3_naive", EVAL_DEVICE, c3, {"wear_cost": wear})
+            add("C3", EVAL_DEVICE, c3, {"wear_cost": wear})
     c0 = {r["pv_sizing"]: r["cost_pln"] for r in runs if r["controller"] == "C0"}
     for r in runs:
         r["saving_pln"] = c0[r["pv_sizing"]] - r["cost_pln"]
@@ -584,12 +679,12 @@ Generated by `rcebat backtest2` (module `rcebattery.evaluate`, controllers in `r
 scoring as stage 1 (12 months {REPORT[0]} to {REPORT[1]}, steady-state bill, headline ageing {HEADLINE[0]} {HEADLINE[1]},
 median device). C1 and C* are taken from stage 1 (results/backtest_stage1).
 - **C2:** C1 plus battery export between 16:00 and 22:00 whenever lambda_m x 1.23 x max(RCE, 0) reaches
-  {cfg.energy_price + cfg.distribution:.2f} + {cfg.wear_cost(HEADLINE):.2f} PLN/kWh (import price plus wear cost);
-  lambda_m from C1's ledger. All households, all devices.
+  {cfg.import_price():.2f} PLN/kWh (the import price; the wear of discharging is paid either way); lambda_m from C1's
+  ledger on the development year. All households, all devices.
 - **C3:** hourly model-predictive control with archived Open-Meteo forecasts (shortest lead out by the decision time,
   30-day bias correction), a seven-day load profile, known prices for the current day and for the next day from
-  15:00 (persistence before), headline wear cost. `C3_naive` learns deposit values from C1's ledger, `C3` from
-  `C3_naive`'s. Stratified sample of {len(sample)} households (every third by annual load), median device.
+  15:00 (persistence before), headline marginal wear cost. Deposit values from C1's ledger on the development year;
+  `C3` = `C3_naive` (the second pass on the scored year's own ledger was dropped on 2026-12-11). Stratified sample of {len(sample)} households (every third by annual load), median device.
 - Stage 2 has no quantile controller, so H1 and H2 (about C4) are not tested; the share of C*'s value recovered by
   C3 is a registered quantity reported without a threshold.
 
@@ -615,8 +710,6 @@ def run_household_c3b(name: str, df: pd.DataFrame, pv_forecast, options: dict, d
     from .mpc import c3_mpc
 
     annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
-    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
-                      soc_initial=cfg.soc_min)
     tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
     rules = NetBillingRules()
     imp_p = tariff.marginal_price(df.index).to_numpy(float)
@@ -629,7 +722,9 @@ def run_household_c3b(name: str, df: pd.DataFrame, pv_forecast, options: dict, d
         kwp = round(sizing * annual_mwh, 1)
         d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
         site = Site(export_cap_kw=kwp)
-        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+        battery = make_battery(cfg.battery_kwh, cfg.battery_kw, kwp, cfg)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp,
+                "battery_kw": battery.power_kw}
 
         def add(label, flows, base=base):
             sc = _score(d, flows, tariff, rules)
@@ -642,7 +737,8 @@ def run_household_c3b(name: str, df: pd.DataFrame, pv_forecast, options: dict, d
             return lam_m.fillna(1.0)
 
         add("C0", no_battery(d, site))
-        lam_c1 = add("C1", greedy(d, battery, site, dev))
+        add("C1", greedy(d, battery, site, dev))
+        lam_c1 = causal_lambda(name, kwp, battery)  # development year (review of 2026-12-11, Q13)
         lam = lam_c1
         if deposit in ("own", "damped"):
             first_pass = _score(d, c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **options),
@@ -741,13 +837,11 @@ def run_household_c4(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
     from .mpc import c3_mpc
 
     annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
-    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
-                      soc_initial=cfg.soc_min)
     tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
     rules = NetBillingRules()
     imp_p = tariff.marginal_price(df.index).to_numpy(float)
     wear = cfg.wear_cost(HEADLINE)
-    floor = cfg.energy_price + cfg.distribution + wear
+    floor = "import"  # the step's import price (review of 2026-12-11, Q6)
     win = _window(df.index)
     first = int(np.argmax(win))
     dev = DEVICES[EVAL_DEVICE]
@@ -756,7 +850,9 @@ def run_household_c4(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
         kwp = round(sizing * annual_mwh, 1)
         d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
         site = Site(export_cap_kw=kwp)
-        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+        battery = make_battery(cfg.battery_kwh, cfg.battery_kw, kwp, cfg)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp,
+                "battery_kw": battery.power_kw}
 
         def add(label, flows, base=base, d=d):
             sc = _score(d, flows, tariff, rules)
@@ -772,7 +868,8 @@ def run_household_c4(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
             return lam_m.fillna(1.0)
 
         add("C0", no_battery(d, site))
-        lam_c1 = add("C1", greedy(d, battery, site, dev))
+        add("C1", greedy(d, battery, site, dev))
+        lam_c1 = causal_lambda(name, kwp, battery)  # development year (review of 2026-12-11, Q13)
         add("C3b", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, export_floor=floor))
         add("C4", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **options))
     c0 = {r["pv_sizing"]: r["cost_pln"] for r in runs if r["controller"] == "C0"}
@@ -797,20 +894,32 @@ def run_c4(inputs: dict[str, pd.DataFrame], pv_forecast, options: dict, sample: 
     return {"runs": runs, "ageing": valued, "weekly": weekly, "config": cfg, "options": options, "sample": sample}
 
 
+def week_seasons(n_weeks: int, start: str = REPORT[0]) -> np.ndarray:
+    """Season of each 7-day block from ``start`` (0 = Dec-Feb, 1 = Mar-May, 2 = Jun-Aug, 3 = Sep-Nov), by its first day."""
+    month = (pd.Timestamp(start) + pd.to_timedelta(7 * np.arange(n_weeks), unit="D")).month.to_numpy()
+    return (month % 12) // 3
+
+
 def weekly_block_bootstrap(weekly: pd.DataFrame, net: pd.DataFrame, a: str, b: str, sizing: float,
                            n: int = 2000, seed: int = 7) -> tuple[float, float, float]:
     """Median over households of the net-value difference a - b, with a 95 % interval from resampling weeks.
 
+    Weeks are drawn within their season (review of 2026-12-11, Q17), so every replicate keeps a year's seasonal mix.
     All households share each replicate's week draw; each household's resampled weekly difference is re-centred on
     its exact steady-state net difference (``net``: household x controller, net of ageing), so the interval reflects
-    week-to-week variation and the cross-household spread together."""
+    week-to-week variation of the bill and the cross-household spread together. The ageing difference is held at
+    its yearly value (it is not additive over weeks)."""
     w = weekly[weekly["pv_sizing"] == sizing].set_index(["household", "controller"])["weeks"]
     hh = sorted(set(net.index) & {h for h, _ in w.index})
     da = np.array([np.asarray(w[(h, a)]) - np.asarray(w[(h, b)]) for h in hh])
     exact = (net.loc[hh, a] - net.loc[hh, b]).to_numpy()
     rng = np.random.default_rng(seed)
     nw = da.shape[1]
-    idx = rng.integers(0, nw, size=(n, nw))
+    season = week_seasons(nw)
+    idx = np.empty((n, nw), dtype=int)
+    for sea in np.unique(season):
+        members = np.flatnonzero(season == sea)
+        idx[:, members] = rng.choice(members, size=(n, members.size), replace=True)
     boot = exact[None, :] + da[:, idx].sum(axis=2).T - da.sum(axis=1)[None, :]
     meds = np.median(boot, axis=1)
     return float(np.median(exact)), float(np.quantile(meds, 0.025)), float(np.quantile(meds, 0.975))
@@ -891,17 +1000,21 @@ def write_c4(res: dict, stage1: dict, stage2: dict, out_dir: Path, dev_table: st
 
 # --- C5: calendar ageing priced in the plan; C1d, delayed charging by rule (PLAN.md, "C5") ---------------------------
 
+C5_SOC_REF = 0.37  # median mean SoC of C3b on the development year (analysis/gref_dev.py: 0.371); before
+# 2026-12-11 0.35, C3b's mean SoC on the scored year (review of 2026-12-11, Q14)
+
+
 def c5_options(options: dict, cfg: Config = Config()) -> dict:
     """``mpc.c3_mpc`` keyword arguments for a C5 variant: C3b's export floor, plus the calendar cost
     (``calendar_scale``, 1 = as derived, 0 = none) and ``charge_free``."""
     from .ageing import calendar_cost_lines
 
     opts = {k: v for k, v in options.items() if k != "calendar_scale"}
-    opts.setdefault("export_floor", cfg.energy_price + cfg.distribution + cfg.wear_cost(HEADLINE))
+    opts.setdefault("export_floor", "import")  # the step's import price (review of 2026-12-11, Q6)
     scale = float(options.get("calendar_scale", 0.0))
     if scale > 0:
         opts["calendar_lines"] = calendar_cost_lines(cfg.battery_kwh, cfg.replacement_cost_per_kwh,
-                                                     soc_min=cfg.soc_min, scale=scale)
+                                                     soc_min=cfg.soc_min, scale=scale, soc_ref=C5_SOC_REF)
     return opts
 
 
@@ -914,8 +1027,6 @@ def run_household_c5(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
     from .mpc import c1_delayed, c3_mpc
 
     annual_mwh = float(df.loc[_window(df.index), "load_kwh"].sum()) / 1000.0
-    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
-                      soc_initial=cfg.soc_min)
     tariff = ImportTariff(energy_price=cfg.energy_price, distribution_variable=cfg.distribution)
     rules = NetBillingRules()
     imp_p = tariff.marginal_price(df.index).to_numpy(float)
@@ -928,7 +1039,9 @@ def run_household_c5(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
         kwp = round(sizing * annual_mwh, 1)
         d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
         site = Site(export_cap_kw=kwp)
-        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp}
+        battery = make_battery(cfg.battery_kwh, cfg.battery_kw, kwp, cfg)
+        base = {"household": name, "pv_sizing": sizing, "annual_mwh": annual_mwh, "pv_kwp": kwp,
+                "battery_kw": battery.power_kw}
 
         def add(label, flows, base=base, d=d):
             sc = _score(d, flows, tariff, rules)
@@ -943,7 +1056,8 @@ def run_household_c5(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
             return lam_m.fillna(1.0)
 
         add("C0", no_battery(d, site))
-        lam_c1 = add("C1", greedy(d, battery, site, dev))
+        add("C1", greedy(d, battery, site, dev))
+        lam_c1 = causal_lambda(name, kwp, battery)  # development year (review of 2026-12-11, Q13)
         add("C3b", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **c5_options({}, cfg)))
         add("C5", c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, **c5_options(options, cfg)))
         add("C1d", c1_delayed(d, battery, site, dev, pv_forecast, kwp))
@@ -1217,7 +1331,7 @@ against the household's cheaper tariff without a battery in the same area, G11 o
                                  cfg.battery_kwh, "proportional", YEARS, cfg)
                 terms.append({"household": r["household"], "pv_sizing": z, "controller": c_top, "model": HEADLINE[0],
                               "scenario": HEADLINE[1], "valuation": "proportional", "years": YEARS,
-                              "capacity_kwh": cfg.battery_kwh, "a": a, "b": b})
+                              "capacity_kwh": cfg.battery_kwh, "a": a, "b": b, "pv_kwp": r["pv_kwp"]})
             tab = NpvTable(pd.DataFrame(terms))
             best_rows.append({"operator": op, "best option (share of households)":
                               ", ".join(f"{k} {v:.0%}" for k, v in combo.items()),
@@ -1323,13 +1437,13 @@ def summary_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[st
                 for name in ("low", "median"):
                     fx, v = COST_SCENARIOS[name]
                     for pme2 in (False, True):
-                        n = np.array([npv_cost(a, b, 10.0, fx, v, pme2) for a, b in zip(gz["a"], gz["b"])])
+                        n = np.array([npv_cost(a, b, 10.0, fx, v, pme2, k) for a, b, k in zip(gz["a"], gz["b"], gz["pv_kwp"])])
                         row[f"{name}{' +PME2' if pme2 else ''}"] = f"{np.median(n):,.0f} ({(n > 0).mean():.0%})"
                 orows.append(row)
                 vrow = {"option": opt, "PV": f"{z:g}", "NPV": label}
                 for fx in (2000.0, 8000.0):
                     for pme2 in (False, True):
-                        v = [break_even_per_kwh(a, b, 10.0, fx, pme2) for a, b in zip(gz["a"], gz["b"])]
+                        v = [break_even_per_kwh(a, b, 10.0, fx, pme2, k) for a, b, k in zip(gz["a"], gz["b"], gz["pv_kwp"])]
                         vrow[f"F {fx:,.0f}{' +PME2' if pme2 else ''}"] = f"{np.median(v):,.0f}"
                 vrows.append(vrow)
     srows = []
@@ -1348,7 +1462,7 @@ def summary_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[st
     for label, fin in fins.items():
         c1 = _sweep_terms(runs, h3["paths"], "C1", fin)
         c1 = c1[c1["capacity_kwh"] == 10.0]
-        h5[label] = {z: np.median([npv_cost(a, b, 10.0, *COST_SCENARIOS["median"], False)
+        h5[label] = {z: np.median([npv_cost(a, b, 10.0, *COST_SCENARIOS["median"], False, 0.0)
                                    for a, b in zip(c1[c1["pv_sizing"] == z]["a"], c1[c1["pv_sizing"] == z]["b"])])
                      for z in cfg.pv_sizings}
     h5_line = "; ".join(f"{label}: " + ", ".join(f"PV {z:g} {v:,.0f} PLN" for z, v in d.items())
@@ -1431,7 +1545,7 @@ def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, 
     rules = NetBillingRules()
     imp_p = tariff.marginal_price(df.index).to_numpy(float)
     wear = cfg.wear_cost(HEADLINE)
-    floor = cfg.energy_price + cfg.distribution + wear
+    floor = "import"  # the step's import price (review of 2026-12-11, Q6)
     win = _window(df.index)
     first = int(np.argmax(win))
     dev = DEVICES[EVAL_DEVICE]
@@ -1446,15 +1560,15 @@ def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, 
         c0.pop("_lambda_by_month")
         runs.append({**base, "controller": "C0", "capacity_kwh": 0.0, **c0, "saving_pln": 0.0})
         for cap in H3_CAPACITIES:
-            battery = Battery(capacity_kwh=cap, power_kw=H3_C_RATE * cap, soc_min=cfg.soc_min,
-                              soc_initial=cfg.soc_min)
+            battery = make_battery(cap, H3_C_RATE * cap, kwp, cfg)
             flows = {"C1": greedy(d, battery, site, dev)}
             sc1 = _score(d, flows["C1"], tariff, rules)
-            lam_c1 = sc1.pop("_lambda_by_month").fillna(1.0)
+            sc1.pop("_lambda_by_month")
+            sc1["battery_kw"] = battery.power_kw
             scores = {"C1": sc1}
             if controller == "C3b":
-                flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp,
-                                      export_floor=floor)
+                flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, causal_lambda(name, kwp, battery), wear,
+                                      pv_forecast, kwp, export_floor=floor)
                 scores["C3b"] = _score(d, flows["C3b"], tariff, rules)
                 scores["C3b"].pop("_lambda_by_month")
             if controller == "C1d":
@@ -1549,15 +1663,18 @@ def h3_terms(runs: pd.DataFrame, paths: pd.DataFrame, cfg: Config = Config(), ho
         r = runs[(runs["household"] == hh) & (runs["pv_sizing"] == z)]
         saving = {0.0: 0.0, **{float(k): float(v) for k, v in
                               r[r["controller"] == ctrl].set_index("capacity_kwh")["saving_pln"].items()}}
+        kwp = float(r["pv_kwp"].iloc[0])
         for _, q in p.iterrows():
             path = np.asarray(q["path"], dtype=float)
             for val in valuations:
                 for years in horizons:
+                    # horizons past YEARS credit the life left, else a battery replaced late is charged in full
+                    # (review of 2026-12-11, Q21)
                     a, b = npv_terms(saving, path, float(q["capacity_kwh"]), val, years, cfg,
-                                     residual=residual and val in ("valued", "proportional"))
+                                     residual=(residual or years > YEARS) and val in ("valued", "proportional"))
                     rows.append({"household": hh, "pv_sizing": z, "controller": ctrl, "model": q["model"],
                                  "scenario": q["scenario"], "valuation": val, "years": years,
-                                 "capacity_kwh": float(q["capacity_kwh"]), "a": a, "b": b})
+                                 "capacity_kwh": float(q["capacity_kwh"]), "a": a, "b": b, "pv_kwp": kwp})
     return pd.DataFrame(rows)
 
 
@@ -1574,11 +1691,12 @@ class NpvTable:
         self.caps = np.r_[0.0, a.columns.to_numpy(float)]
         self.a = np.c_[np.zeros(len(a)), a.to_numpy()]
         self.b = np.c_[np.zeros(len(a)), b.to_numpy()]
+        self.kwp = terms.groupby(GROUP)["pv_kwp"].first().loc[a.index].to_numpy(float)
 
     def npv(self, price: float, pme2: bool = False) -> np.ndarray:
         v = self.a - price * self.b
         if pme2:
-            v = v + np.array([pme2_subsidy(price * k, k) for k in self.caps])[None, :]
+            v = v + np.array([[pme2_subsidy(price * k, k, kw) for k in self.caps] for kw in self.kwp])
         return v
 
     def optimum(self, price: float, pme2: bool = False) -> pd.DataFrame:
@@ -1744,18 +1862,8 @@ def compress_spread(rce: pd.Series, factor: float) -> pd.Series:
 
 
 def _cstar(d, battery, site, imp_p, lam_c1, tariff, rules, wear, month_of):
-    """C* as in stage 1: planned on lambda_m x max(RCE, 0) x 1.23 from C1's ledger, at most two plans, executed on the
-    median device."""
-    full_value = np.maximum(d["rce"], 0.0) * rules.correction_factor
-    lam_m = lam_c1
-    for _ in range(2):
-        plan_lam = lam_m
-        price = pd.Series(plan_lam.reindex(month_of).to_numpy(), index=d.index) * full_value
-        plan = perfect_foresight(d, battery, site, imp_p, price, wear_cost_per_kwh=wear)
-        sc = _score(d, execute(d, plan, battery, site, DEVICES[EVAL_DEVICE]), tariff, rules)
-        lam_m = sc["_lambda_by_month"].fillna(1.0)
-        if np.allclose(lam_m.to_numpy(), plan_lam.reindex(lam_m.index).to_numpy()):
-            break
+    """C* as in stage 1 (``cstar_plan``, starting from C1's ledger), executed on the median device."""
+    plan, _ = cstar_plan(d, battery, site, imp_p, lam_c1, tariff, rules, wear)
     return execute(d, plan, battery, site, DEVICES[EVAL_DEVICE])
 
 
@@ -1772,7 +1880,7 @@ def run_household_spread(name: str, df: pd.DataFrame, pv_forecast, factor: float
     imp_s = tariff.marginal_price(df.index)
     imp_p = imp_s.to_numpy(float)
     wear = cfg.wear_cost(HEADLINE)
-    floor = cfg.energy_price + cfg.distribution + wear
+    floor = "import"  # the step's import price (review of 2026-12-11, Q6)
     win = _window(df.index)
     first = int(np.argmax(win))
     dev = DEVICES[EVAL_DEVICE]
@@ -1787,14 +1895,14 @@ def run_household_spread(name: str, df: pd.DataFrame, pv_forecast, factor: float
         c0.pop("_lambda_by_month")
         runs.append({**base, "controller": "C0", "capacity_kwh": 0.0, **c0, "saving_pln": 0.0})
         for cap in capacities:
-            battery = Battery(capacity_kwh=cap, power_kw=H3_C_RATE * cap, soc_min=cfg.soc_min,
-                              soc_initial=cfg.soc_min)
+            battery = make_battery(cap, H3_C_RATE * cap, kwp, cfg)
             flows = {"C1": greedy(d, battery, site, dev)}
             sc = _score(d, flows["C1"], tariff, rules)
             lam_c1 = sc.pop("_lambda_by_month").fillna(1.0)
             scores = {"C1": sc}
             if with_c3b:
-                flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp, export_floor=floor)
+                flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, causal_lambda(name, kwp, battery, spread=factor),
+                                      wear, pv_forecast, kwp, export_floor=floor)
             if cap == 10.0:
                 flows["Cstar_head"] = _cstar(d, battery, site, imp_s, lam_c1, tariff, rules, wear, d.index.month)
             for label in flows:
@@ -1980,7 +2088,8 @@ def run_household_tariff(name: str, df: pd.DataFrame, pv_forecast, tariff_name: 
     rules = NetBillingRules()
     imp_s = tariff.marginal_price(df.index)
     imp_p = imp_s.to_numpy(float)
-    dyn = (DynamicImport(tariff.distribution_series(df.index).to_numpy(float), DYNAMIC_ADDER, VAT)
+    hour = (df.index.tz_convert("UTC").floor("h").as_unit("ns").asi8 // 3_600_000_000_000).astype(np.int64)
+    dyn = (DynamicImport(tariff.distribution_series(df.index).to_numpy(float), DYNAMIC_ADDER, VAT, hour=hour)
            if tariff_name == "dynamic" else None)
     wear = cfg.wear_cost(HEADLINE) if wear is None else wear
     wanted = set(only) if only is not None else {"C3b", "C3b-g", "Cstar_head", "Cstar-g"}
@@ -1988,15 +2097,14 @@ def run_household_tariff(name: str, df: pd.DataFrame, pv_forecast, tariff_name: 
     win = _window(df.index)
     first = int(np.argmax(win))
     dev = DEVICES[EVAL_DEVICE]
-    battery = Battery(capacity_kwh=cfg.battery_kwh, power_kw=cfg.battery_kw, soc_min=cfg.soc_min,
-                      soc_initial=cfg.soc_min)
     runs, paths = [], []
     for sizing in cfg.pv_sizings:
         kwp = round(sizing * annual_mwh, 1)
         d = df.assign(pv_kwh=df["pv_kwh"] * kwp)
         site, site_g = Site(export_cap_kw=kwp), Site(export_cap_kw=kwp, allow_grid_charging=True)
+        battery = make_battery(cfg.battery_kwh, cfg.battery_kw, kwp, cfg)
         base = {"household": name, "pv_sizing": sizing, "tariff": tariff_name, "annual_mwh": annual_mwh,
-                "pv_kwp": kwp}
+                "pv_kwp": kwp, "battery_kw": battery.power_kw}
         c0 = _score(d, no_battery(d, site), tariff, rules)
         c0.pop("_lambda_by_month")
         runs.append({**base, "controller": "C0", "capacity_kwh": 0.0, **c0, "saving_pln": 0.0, "grid_charge_kwh": 0.0})
@@ -2004,11 +2112,13 @@ def run_household_tariff(name: str, df: pd.DataFrame, pv_forecast, tariff_name: 
         sc1 = _score(d, flows["C1"], tariff, rules)
         lam_c1 = sc1.pop("_lambda_by_month").fillna(1.0)
         scores = {"C1": sc1}
+        if wanted & {"C3b", "C3b-g"}:
+            lam_dev = causal_lambda(name, kwp, battery, tariff_name)  # development year (review of 2026-12-11, Q13)
         if "C3b" in wanted:
-            flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, lam_c1, wear, pv_forecast, kwp,
+            flows["C3b"] = c3_mpc(d, battery, site, dev, imp_p, lam_dev, wear, pv_forecast, kwp,
                                   export_floor="import", import_from_price=dyn)
         if "C3b-g" in wanted:
-            flows["C3b-g"] = c3_mpc(d, battery, site_g, dev, imp_p, lam_c1, wear, pv_forecast, kwp,
+            flows["C3b-g"] = c3_mpc(d, battery, site_g, dev, imp_p, lam_dev, wear, pv_forecast, kwp,
                                     export_floor=np.inf, import_from_price=dyn)
         if "C1d" in wanted:
             flows["C1d"] = c1_delayed(d, battery, site, dev, pv_forecast, kwp)
@@ -2029,19 +2139,8 @@ def run_household_tariff(name: str, df: pd.DataFrame, pv_forecast, tariff_name: 
 
 
 def _cstar_tariff(d, battery, site, imp_s, lam_c1, tariff, rules, wear, battery_export):
-    """C* under a tariff: as in stage 1 (deposit values iterated from C1's ledger, at most two plans), executed on the
-    median device."""
-    full_value = np.maximum(d["rce"], 0.0) * rules.correction_factor
-    month_of = d.index.month
-    lam_m = lam_c1
-    for _ in range(2):
-        plan_lam = lam_m
-        price = pd.Series(plan_lam.reindex(month_of).to_numpy(), index=d.index) * full_value
-        plan = perfect_foresight(d, battery, site, imp_s, price, wear_cost_per_kwh=wear, battery_export=battery_export)
-        sc = _score(d, execute(d, plan, battery, site, DEVICES[EVAL_DEVICE]), tariff, rules)
-        lam_m = sc["_lambda_by_month"].fillna(1.0)
-        if np.allclose(lam_m.to_numpy(), plan_lam.reindex(lam_m.index).to_numpy()):
-            break
+    """C* under a tariff: as in stage 1 (``cstar_plan``, starting from C1's ledger), executed on the median device."""
+    plan, _ = cstar_plan(d, battery, site, imp_s, lam_c1, tariff, rules, wear, battery_export=battery_export)
     return execute(d, plan, battery, site, DEVICES[EVAL_DEVICE])
 
 
@@ -2157,7 +2256,7 @@ with the household's cheapest tariff without a battery, the battery's own value.
                                  cfg.battery_kwh, "proportional", YEARS, cfg)
                 terms.append({"household": r["household"], "pv_sizing": z, "controller": pick, "model": HEADLINE[0],
                               "scenario": HEADLINE[1], "valuation": "proportional", "years": YEARS,
-                              "capacity_kwh": cfg.battery_kwh, "a": a, "b": b})
+                              "capacity_kwh": cfg.battery_kwh, "a": a, "b": b, "pv_kwp": r["pv_kwp"]})
             tab = NpvTable(pd.DataFrame(terms))
             trows.append({"tariff": t, "best causal controller": pick,
                           "net gain vs cheapest, median": f"{gg['net_vs_best'].median():,.0f}",
@@ -2205,7 +2304,7 @@ class Finance:
 
 
 FINANCE_VARIANTS = {"central": Finance(), "discount 3 %": Finance(rate=0.03), "discount 8 %": Finance(rate=0.08),
-                    "15 years": Finance(years=15), "replacement at 70 %": Finance(threshold=0.70),
+                    "15 years": Finance(years=15, residual=True), "replacement at 70 %": Finance(threshold=0.70),
                     "price decline 0 %": Finance(decline=0.0), "price decline 6 %": Finance(decline=0.06),
                     "residual value": Finance(residual=True)}
 
@@ -2245,24 +2344,25 @@ def cost_terms(saving: dict[float, float], path: np.ndarray, cap: float, valuati
     return {"a": a, "b": float(b)}
 
 
-def npv_cost(a: float, b: float, cap: float, fixed: float, per_kwh: float, pme2: bool) -> float:
+def npv_cost(a: float, b: float, cap: float, fixed: float, per_kwh: float, pme2: bool, kwp: float) -> float:
     if cap <= 0:
         return 0.0
     capex = fixed + per_kwh * cap
-    return a - capex - per_kwh * b + (pme2_subsidy(capex, cap) if pme2 else 0.0)
+    return a - capex - per_kwh * b + (pme2_subsidy(capex, cap, kwp) if pme2 else 0.0)
 
 
-def break_even_per_kwh(a: float, b: float, cap: float, fixed: float, pme2: bool, top: float = 6000.0) -> float:
+def break_even_per_kwh(a: float, b: float, cap: float, fixed: float, pme2: bool, kwp: float,
+                       top: float = 6000.0) -> float:
     """The battery price v at which ``npv_cost`` is zero, for a given fixed cost (0 if it never pays). NPV falls with
     v, so bisection."""
-    if npv_cost(a, b, cap, fixed, 0.0, pme2) <= 0:
+    if npv_cost(a, b, cap, fixed, 0.0, pme2, kwp) <= 0:
         return 0.0
     lo, hi = 0.0, top
-    if npv_cost(a, b, cap, fixed, hi, pme2) > 0:
+    if npv_cost(a, b, cap, fixed, hi, pme2, kwp) > 0:
         return hi
     for _ in range(50):
         mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if npv_cost(a, b, cap, fixed, mid, pme2) > 0 else (lo, mid)
+        lo, hi = (mid, hi) if npv_cost(a, b, cap, fixed, mid, pme2, kwp) > 0 else (lo, mid)
     return lo
 
 
@@ -2275,7 +2375,8 @@ def _sweep_terms(runs: pd.DataFrame, paths: pd.DataFrame, ctrl: str, fin: Financ
         saving = {0.0: 0.0, **{float(k): float(v) for k, v in r.set_index("capacity_kwh")["saving_pln"].items()}}
         for _, q in g.iterrows():
             t = cost_terms(saving, np.asarray(q["path"], dtype=float), float(q["capacity_kwh"]), "valued", fin)
-            rows.append({"household": hh, "pv_sizing": z, "capacity_kwh": float(q["capacity_kwh"]), **t})
+            rows.append({"household": hh, "pv_sizing": z, "pv_kwp": float(r["pv_kwp"].iloc[0]),
+                         "capacity_kwh": float(q["capacity_kwh"]), **t})
     return pd.DataFrame(rows)
 
 
@@ -2284,14 +2385,15 @@ def _point_terms(frame: pd.DataFrame, fin: Finance, cap: float = 10.0) -> pd.Dat
     rows = []
     for _, r in frame.iterrows():
         t = cost_terms({0.0: 0.0, cap: float(r["gain"])}, np.asarray(r["path"], dtype=float), cap, "proportional", fin)
-        rows.append({"household": r["household"], "pv_sizing": r["pv_sizing"], "capacity_kwh": cap, **t})
+        rows.append({"household": r["household"], "pv_sizing": r["pv_sizing"], "pv_kwp": r["pv_kwp"],
+                     "capacity_kwh": cap, **t})
     return pd.DataFrame(rows)
 
 
 def _best(terms: pd.DataFrame, fixed: float, per_kwh: float, pme2: bool) -> pd.DataFrame:
     """Each household's best capacity (0 included, ties to the smaller) and its NPV."""
-    t = terms.assign(npv=[npv_cost(a, b, k, fixed, per_kwh, pme2)
-                          for a, b, k in zip(terms["a"], terms["b"], terms["capacity_kwh"])])
+    t = terms.assign(npv=[npv_cost(a, b, k, fixed, per_kwh, pme2, kw)
+                          for a, b, k, kw in zip(terms["a"], terms["b"], terms["capacity_kwh"], terms["pv_kwp"])])
     zero = t.groupby(["household", "pv_sizing"]).head(1).assign(capacity_kwh=0.0, npv=0.0)
     t = pd.concat([zero, t]).sort_values(["household", "pv_sizing", "npv", "capacity_kwh"],
                                          ascending=[True, True, False, True])
@@ -2314,7 +2416,7 @@ def _ten_kwh_options(tariff_res: dict, low_wear: dict, extra: tuple = ()) -> pd.
         for t, c in sel:
             g = m[(m["tariff"] == t) & (m["controller"] == c)].join(c0, on=["household", "pv_sizing"])
             parts.append(g.assign(option=f"{c} {t}{tag}", gain=g["best_c0"] - g["cost_pln"]))
-    return pd.concat(parts, ignore_index=True)[["household", "pv_sizing", "option", "gain", "path"]]
+    return pd.concat(parts, ignore_index=True)[["household", "pv_sizing", "pv_kwp", "option", "gain", "path"]]
 
 
 def summary_costs(h3: dict, tariff_res: dict, low_wear: dict, cfg: Config = Config(),
@@ -2353,7 +2455,7 @@ Headline ageing. NPV medians over households (PLN); "pays" = share of households
             row = {"option": opt, "PV": f"{z:g}"}
             for name, (fx, v) in COST_SCENARIOS.items():
                 for pme2 in (False, True):
-                    n = np.array([npv_cost(a, b, 10.0, fx, v, pme2) for a, b in zip(gz["a"], gz["b"])])
+                    n = np.array([npv_cost(a, b, 10.0, fx, v, pme2, k) for a, b, k in zip(gz["a"], gz["b"], gz["pv_kwp"])])
                     row[f"{name}{' +PME2' if pme2 else ''}"] = f"{np.median(n):,.0f} ({(n > 0).mean():.0%})"
             rows.append(row)
     out.append("\n\n## 10 kWh on the test sample, against the cheapest tariff without a battery (fade proportional)\n\n"
@@ -2361,7 +2463,7 @@ Headline ageing. NPV medians over households (PLN); "pays" = share of households
     # 3. H5 under the new cost model: C1, G11, 10 kWh, against no battery on G11, median scenario, no subsidy
     c1 = _sweep_terms(h3["runs"], h3["paths"], "C1", fin)
     c1 = c1[c1["capacity_kwh"] == 10.0]
-    h5 = {z: np.median([npv_cost(a, b, 10.0, *COST_SCENARIOS["median"], False)
+    h5 = {z: np.median([npv_cost(a, b, 10.0, *COST_SCENARIOS["median"], False, 0.0)
                         for a, b in zip(c1[c1["pv_sizing"] == z]["a"], c1[c1["pv_sizing"] == z]["b"])])
           for z in cfg.pv_sizings}
     out.append("\n\n**H5 re-read** (C1, G11, 10 kWh, median cost, no subsidy, 74 households): median NPV "
@@ -2376,9 +2478,9 @@ Headline ageing. NPV medians over households (PLN); "pays" = share of households
                 g = tv[(tv["option"] == opt) & (tv["pv_sizing"] == z)]
                 row = {"variant": vname, "option": opt, "PV": f"{z:g}"}
                 for pme2 in (False, True):
-                    n = [npv_cost(a, b, 10.0, *COST_SCENARIOS["median"], pme2) for a, b in zip(g["a"], g["b"])]
+                    n = [npv_cost(a, b, 10.0, *COST_SCENARIOS["median"], pme2, k) for a, b, k in zip(g["a"], g["b"], g["pv_kwp"])]
                     row["median cost" + (" +PME2" if pme2 else "")] = f"{np.median(n):,.0f}"
-                n = [npv_cost(a, b, 10.0, *COST_SCENARIOS["low"], True) for a, b in zip(g["a"], g["b"])]
+                n = [npv_cost(a, b, 10.0, *COST_SCENARIOS["low"], True, k) for a, b, k in zip(g["a"], g["b"], g["pv_kwp"])]
                 row["low cost +PME2"] = f"{np.median(n):,.0f}"
                 rows.append(row)
     out.append("\n## Finance sensitivities, 10 kWh (median NPV, PLN)\n\n" + _md(pd.DataFrame(rows)))
@@ -2390,7 +2492,7 @@ Headline ageing. NPV medians over households (PLN); "pays" = share of households
             row = {"option": opt, "PV": f"{z:g}"}
             for fx in (2000.0, 8000.0):
                 for pme2 in (False, True):
-                    v = [break_even_per_kwh(a, b, 10.0, fx, pme2) for a, b in zip(gz["a"], gz["b"])]
+                    v = [break_even_per_kwh(a, b, 10.0, fx, pme2, k) for a, b, k in zip(gz["a"], gz["b"], gz["pv_kwp"])]
                     row[f"F {fx:,.0f}{' +PME2' if pme2 else ''}"] = f"{np.median(v):,.0f}"
             rows.append(row)
     out.append("\n## Break-even battery price v* (PLN per kWh of battery, 10 kWh, central finance, median household)\n\n"

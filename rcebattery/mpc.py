@@ -31,11 +31,11 @@ from scipy import sparse
 
 from . import STEP_HOURS
 from .controllers import FLOW_COLUMNS, Battery, Site, _check_inputs, _lp_window, solve_lp
-from .data import hold_steps, pv_from_weather
+from .data import hold_steps, hour_mean_temperature, pv_from_weather
 
 TZ = "Europe/Warsaw"
 LEADS = (1, 2, 3)
-AVAILABILITY_H = 6.0
+AVAILABILITY_H = 7.0  # review of 2026-12-11, Q28: 6-hourly runs out up to 7 h after their start
 BIAS_DAYS = 30
 QUANTILES = (0.10, 0.25, 0.50, 0.75, 0.90)
 PV_LOAD, PV_CH, PV_EXP, CURT, DIS_LOAD, DIS_EXP, IMP, GRID_CH, SOC = range(len(FLOW_COLUMNS))
@@ -49,7 +49,8 @@ def previous_runs(path: Path) -> pd.DataFrame:
     for n in LEADS:
         cols[f"gti_{n}"] = h[f"global_tilted_irradiance_previous_day{n}"]
         cols[f"t_{n}"] = h[f"temperature_2m_previous_day{n}"]
-    return pd.DataFrame(cols, index=idx).astype(float)
+    out = pd.DataFrame(cols, index=idx).astype(float)
+    return out.assign(**{f"t_{n}": hour_mean_temperature(out[f"t_{n}"]) for n in LEADS})
 
 
 def _local_days(index: pd.DatetimeIndex) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -215,13 +216,20 @@ def c2_rule(df: pd.DataFrame, battery: Battery, site: Site, device, export_value
 
 
 class DynamicImport:
-    """Import price a dynamic tariff implies for a price guess: distribution + VAT x (price + adder). Picklable."""
+    """Import price a dynamic tariff implies for a price guess: distribution + VAT x (price + adder), with the price
+    averaged over each clock hour as the tariff bills it (``tariffs.tariff_dynamic``; review of 2026-12-11, Q26).
+    ``hour``: an hour number per step of the simulation index. Picklable."""
 
-    def __init__(self, distribution: np.ndarray, adder: float, vat: float = 1.23):
+    def __init__(self, distribution: np.ndarray, adder: float, vat: float = 1.23, hour: np.ndarray | None = None):
         self.distribution, self.adder, self.vat = np.asarray(distribution, dtype=float), adder, vat
+        self.hour = None if hour is None else np.asarray(hour)
 
     def __call__(self, price: np.ndarray, steps: np.ndarray) -> np.ndarray:
-        return self.distribution[steps] + self.vat * (np.asarray(price, dtype=float) + self.adder)
+        price = np.asarray(price, dtype=float)
+        if self.hour is not None:  # mean of the price guess over the steps of each hour within the window
+            _, inv = np.unique(self.hour[steps], return_inverse=True)
+            price = (np.bincount(inv, weights=price) / np.bincount(inv))[inv]
+        return self.distribution[steps] + self.vat * (price + self.adder)
 
 
 NOWCAST_STEPS = 8  # two hours of measured PV
@@ -238,7 +246,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
 
     Tariff options: ``import_from_price`` (e.g. ``DynamicImport``) turns the plan's price guess into the import price
     it plans with, for tariffs that follow the day-ahead price; ``export_floor="import"`` sets the floor of each step
-    to its planned import price plus ``wear_cost_per_kwh``; a site with ``allow_grid_charging`` executes the plan's
+    to its planned import price (before 2026-12-11: plus ``wear_cost_per_kwh``); a site with ``allow_grid_charging`` executes the plan's
     grid charging.
 
     Options (all off reproduces the registered C3): ``terminal_value`` credits energy left at the end of the horizon
@@ -297,8 +305,8 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             price[unknown] = np.where(np.isnan(guess), np.nanmean(prices_by_day[d0]), guess)
         export_value = lam[month[steps] - 1] * correction_factor * np.maximum(price, 0.0)
         imp_plan = import_price[steps] if import_from_price is None else import_from_price(price, steps)
-        if isinstance(export_floor, str):  # "import": the step's import price plus wear
-            floor = imp_plan + wear_cost_per_kwh
+        if isinstance(export_floor, str):  # "import": the step's import price (review of 2026-12-11, Q6: the wear of
+            floor = imp_plan  # discharging is paid whether the kWh goes to the grid now or to the house later)
         else:
             floor = export_floor
         cap_exp = None if floor is None else np.where(export_value >= floor, np.inf, 0.0)

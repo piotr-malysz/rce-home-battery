@@ -368,6 +368,54 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Corrections after the review, design (fixed 2026-12-11, 08:58, before any rerun)
+
+Decision of 2026-12-11, 08:39: every inconsistency found in the review is corrected in the main pipeline, and all
+results are rerun. This replaces the fix plan below in one point: the consistent export floor and the marginal wear
+cost become corrections of the controllers, not new variants C3c and C3m. The results before the corrections stay
+in git (commit c446170) and are set against the new ones in `results/review/before_after.md`. Each result is scored
+once with the corrected code; the hypotheses keep their registered wording and are re-read on the new numbers.
+
+Corrections (code, with tests in `tests/test_review_fixes.py`):
+1. **LP hull** (Q1-3): the house deficit in the hull row is capped at the battery's power per step.
+2. **Netting** (Q10-11): import and export are netted per quarter-hour at the meter (`grid_flows`), standby included.
+3. **C*** (Q7-9): up to five plans on the deposit values of the previous plan's own ledger, stopping when a set of
+   values repeats; the plan with the lowest scored cost is kept. C* is reported as the perfect-foresight benchmark,
+   not as an upper bound.
+4. **Causal deposit values** (Q13): every causal controller (C2, C3, C3b, C3b-g, C4, C5) plans with lambda_m from C1's
+   steady-state ledger on the development year 2024-10 to 2025-09 (same household, PV size, battery, tariff and, in
+   the spread scenarios, the same spread scaling of that year's RCE); `rcebat dev-inputs` builds those inputs. The
+   registered second pass of C3 on its own ledger of the scored year is dropped (C3 = C3_naive).
+5. **Marginal wear** (Q4-5): the planners' wear cost is the average cost per cycle times the elasticity of the
+   ten-year cycle loss to throughput, 0.51 for naumann_lfp lab and 0.84 for lfp_250ah field (measured on five
+   households, `analysis/marginal_wear.py`): 0.096 PLN/kWh at the headline (was 0.188). The evaluation of ageing is
+   unchanged. The low-wear cost rerun keeps half the planners' wear (0.048).
+6. **Export floor** (Q6): battery export where its value reaches the step's import price (1.02 on G11), without wear,
+   in C3b, C4 and C5; C2's threshold is likewise the import price. C3b-g still never exports from the battery.
+7. **C5 reference SoC** (Q14): g_ref = g(0.37), the median mean SoC of the corrected C3b on the ten development
+   households (`analysis/gref_dev.py`, 0.371; was 0.35 from the test period).
+8. **Battery power** (Q23): at most 2.2 x the PV power (5 kW, or 0.5C in the sweeps, otherwise).
+9. **PME2** (Q27): only for a battery of at least 10 kWh and at least 2 kWh per kWp; 16,000 PLN cap.
+10. **15-year horizons** (Q21): credit the life left at year 15 (H3 and cost frameworks), as the residual rule does.
+11. **Dynamic tariff** (Q26): the planner prices import at the hourly mean of its price guess, as billed.
+12. **Steady state** (Q32): the window repeated by calendar years, not 730 days.
+13. **Forecast availability** (Q28): a run counts as out 7 h after its start (was 6 h), the worst case found.
+14. **Weather** (Q16): air temperature per hour is the mean of the hour's start and end values; PV_SCALE refitted on
+    2010 against PVGIS with that change: 0.980 (was 0.981).
+15. **Bootstrap** (Q17): weekly blocks drawn within their season (Dec-Feb, Mar-May, Jun-Aug, Sep-Nov); the ageing
+    difference stays at its yearly value. Both intervals are reported with what each resamples (Q18).
+16. **RCE rows** (Q12): each row's `dtime` must match the end of the position it is placed at (all 852 cached days
+    pass). **Solver** (Q31): highspy 1.16.1 pinned in `requirements-lock.txt`, so CI runs the comparison test.
+
+Kept as chosen on the development data, not re-selected: C3b's options apart from the floor, C4's quantiles (PV 0.25,
+load 0.75), C5's calendar scale 1.0 and C1d's safety 0.8. They were selected under the old floor and wear; re-running
+the selections would need the development protocols again and is left out.
+
+Reruns, in this order (about 15-18 h on two cores): stage 1; stage 2; C3b; H3 (C1, C3b); spread; tariffs; low-wear
+cost reruns; C1d sweep and tariffs; operators and zone layouts; C4; C5; then costs, residual and the review checks
+on the new caches. Old caches are moved to `data/_before_review/`. After the reruns: `results/review/before_after.md`,
+then the README, the draft and the article.
+
 ## Review of 2026-12-11: findings and fix plan (fixed 2026-12-11, 08:10, before any rerun)
 
 An outside review asked 33 questions. Answers with evidence: `results/review/answers.md`; numbers from

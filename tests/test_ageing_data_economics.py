@@ -40,7 +40,8 @@ def test_npv_replaces_battery_below_threshold():
 
 
 def test_parse_rce_places_the_repeated_autumn_hour_by_order():
-    labels = ([f"2025-10-26 {h:02d}:{m:02d}:00" for h in range(0, 3) for m in (15, 30, 45, 0)][:12]
+    ends = pd.date_range("2025-10-26 00:15", periods=12, freq="15min").strftime("%Y-%m-%d %H:%M:%S")
+    labels = (list(ends)  # period ends, local clock, as PSE labels them
               + ["2025-10-26 02a:15:00", "2025-10-26 02a:30:00", "2025-10-26 02a:45:00", "2025-10-26 03a:00:00"])
     raw = pd.DataFrame({"dtime": labels, "rce_pln": range(16), "business_date": "2025-10-26"})
     s = parse_rce(raw)
@@ -49,3 +50,5 @@ def test_parse_rce_places_the_repeated_autumn_hour_by_order():
     assert s.index[8].utcoffset() == pd.Timedelta(hours=2) and s.index[12].utcoffset() == pd.Timedelta(hours=1)
     with pytest.raises(ValueError):
         parse_rce(pd.DataFrame({"rce_pln": range(97), "business_date": "2026-03-29"}))  # a 23-hour day
+    with pytest.raises(ValueError, match="labelled"):  # rows out of order (review of 2026-12-11, Q12)
+        parse_rce(raw.iloc[[1, 0, *range(2, 16)]])

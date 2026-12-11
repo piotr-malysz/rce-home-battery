@@ -210,9 +210,12 @@ def _lp_window(
 
 
 # Review of 2026-12-11, question 1: with d > P the hull row d x dis_exp <= (P - d) x dis_load forces dis_load = 0, so
-# the plan never lets the battery serve a house that needs more than its power. False keeps the published results'
-# behaviour; True caps d at P, which is the intended hull.
-CAP_DEFICIT_IN_HULL = False
+# the plan never let the battery serve a house that needs more than its power (results before 2026-12-11). True caps
+# d at P, the intended hull; False reproduces the earlier results.
+CAP_DEFICIT_IN_HULL = True
+# Review of 2026-12-11, questions 10-11: the meter nets import and export within each quarter-hour (PLAN.md, "Rules
+# modelled", main run). False books both gross, as the results before 2026-12-11 did.
+NET_PER_STEP = True
 
 
 def _with_calendar(lp, n: int, k: int, soc_col: int, lines: list[tuple[float, float]]):
@@ -318,13 +321,17 @@ def perfect_foresight(
     return out.clip(lower=0.0)
 
 
-def grid_flows(flows: pd.DataFrame) -> pd.DataFrame:
-    """Meter view of a flow table: energy imported and exported per step (standby, if modelled, is imported)."""
+def grid_flows(flows: pd.DataFrame, net: bool | None = None) -> pd.DataFrame:
+    """Meter view of a flow table: energy imported and exported per step (standby, if modelled, is imported). With
+    ``net`` (default ``NET_PER_STEP``) import and export within a step offset each other, as on a meter that nets
+    per quarter-hour."""
     standby = flows["standby"] if "standby" in flows else 0.0
-    return pd.DataFrame(
-        {"import_kwh": flows["imp"] + flows["grid_ch"] + standby, "export_kwh": flows["pv_exp"] + flows["dis_exp"]},
-        index=flows.index,
-    )
+    imp = flows["imp"] + flows["grid_ch"] + standby
+    exp = flows["pv_exp"] + flows["dis_exp"]
+    if NET_PER_STEP if net is None else net:
+        both = np.minimum(imp, exp)
+        imp, exp = imp - both, exp - both
+    return pd.DataFrame({"import_kwh": imp, "export_kwh": exp}, index=flows.index)
 
 
 def linear_cost(flows: pd.DataFrame, import_price: pd.Series, export_price: pd.Series) -> float:

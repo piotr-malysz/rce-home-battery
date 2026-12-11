@@ -85,8 +85,24 @@ def parse_rce(raw: pd.DataFrame) -> pd.Series:
         if len(g) > quarters:
             raise ValueError(f"{day}: {len(g)} RCE rows for {quarters} quarter-hours")
         idx = (midnight.tz_convert("UTC") + pd.to_timedelta(np.arange(len(g)) * 15, unit="min")).tz_convert(TZ)
+        if "dtime" in g:
+            _check_rce_labels(day, idx, g["dtime"])
         parts.append(pd.Series(g["rce_pln"].astype(float).to_numpy() / 1000.0, index=idx))
     return pd.concat(parts).sort_index().rename("rce")
+
+
+def _check_rce_labels(day, idx: pd.DatetimeIndex, dtime: pd.Series) -> None:
+    """The rows are placed by position, which the API call does not guarantee (review of 2026-12-11, Q12): each row's
+    ``dtime`` (end of the period, local clock; "02a" marks the repeated autumn hour) must name the wall-clock end of
+    the position it is placed at. At a DST switch the end instant has two clock names, and either is accepted."""
+    end = idx + pd.Timedelta(minutes=15)
+    expected = end.strftime("%H:%M").to_numpy()
+    actual = dtime.astype(str).str.replace("a", "", regex=False).str[11:16].to_numpy()
+    switch = np.array([a.utcoffset() != b.utcoffset() for a, b in zip(idx, end)], dtype=bool)
+    wrong = (expected != actual) & ~switch
+    if wrong.any():
+        k = int(np.flatnonzero(wrong)[0])
+        raise ValueError(f"{day}: RCE row {k} is labelled {actual[k]}, its position ends at {expected[k]}")
 
 
 def rce(start: str, end: str, cache: Path = CACHE) -> pd.Series:
@@ -190,7 +206,8 @@ def open_meteo_tilted(lat: float, lon: float, start: str, end: str, tilt: float 
     """Hourly plane-of-array irradiance (W/m^2) and air temperature (C) from the Open-Meteo archive, cached.
 
     Open-Meteo (CC BY 4.0) reports radiation as the mean over the hour BEFORE each time stamp; the returned index
-    holds the START of that hour, in UTC. ``azimuth`` 0 = south.
+    holds the START of that hour, in UTC. Temperature is an instant at the time stamp, so the hour gets the mean of
+    its start and end values (``hour_mean_temperature``; review of 2026-12-11, Q16). ``azimuth`` 0 = south.
     """
     path = cache / "open-meteo" / f"{lat:.2f}_{lon:.2f}_{start}_{end}_t{tilt:g}_az{azimuth:g}.json"
     if not path.exists():
@@ -202,8 +219,15 @@ def open_meteo_tilted(lat: float, lon: float, start: str, end: str, tilt: float 
         path.write_text(resp.text)
     h = json.loads(path.read_text())["hourly"]
     end_of_hour = pd.DatetimeIndex(pd.to_datetime(h["time"])).tz_localize("UTC")
-    return pd.DataFrame({"poa_w_m2": h["global_tilted_irradiance"], "t_air_c": h["temperature_2m"]},
-                        index=end_of_hour - pd.Timedelta(hours=1)).astype(float)
+    out = pd.DataFrame({"poa_w_m2": h["global_tilted_irradiance"], "t_air_c": h["temperature_2m"]},
+                       index=end_of_hour - pd.Timedelta(hours=1)).astype(float)
+    return out.assign(t_air_c=hour_mean_temperature(out["t_air_c"]))
+
+
+def hour_mean_temperature(t_at_end: pd.Series) -> pd.Series:
+    """Hourly series indexed by hour start whose values are instants at the hour's END -> mean of the hour's start
+    and end instants (the first hour keeps its end value)."""
+    return ((t_at_end + t_at_end.shift(1)) / 2.0).fillna(t_at_end)
 
 
 def pv_from_weather(weather: pd.DataFrame, scale: float = 1.0, gamma_per_k: float = -0.0035,
