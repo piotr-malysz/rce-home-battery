@@ -130,7 +130,8 @@ without PME2. A budget battery at about 700 PLN/kWh, added to PV that already ha
 the median household only with PME2, on G12 with grid charging. At median and high 2026 prices nothing pays. See
 results/costs/summary.md.
 
-Next: the write-up of the results.
+The article draft is in paper/draft.md, a Markdown export of the working draft; its two charts appear there as
+placeholders. Next: review of the draft, and the further work listed at its end.
 
 ## Usage
 
