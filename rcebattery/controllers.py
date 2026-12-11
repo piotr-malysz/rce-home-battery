@@ -250,6 +250,20 @@ def solve_lp(c, a_eq, b_eq, a_ub, b_ub, lb, ub) -> np.ndarray:
     return res.x
 
 
+_HIGHS = None
+
+
+def _highs_instance():
+    """One HiGHS object per process, cleared before each model: building a new one costs about as much as solving
+    a C3 window. ``clear`` resets model, solver state and options, so every solve starts as from a new object."""
+    global _HIGHS
+    if _HIGHS is None:
+        _HIGHS = _highspy.Highs()
+    _HIGHS.clear()
+    _HIGHS.setOptionValue("output_flag", False)
+    return _HIGHS
+
+
 def _solve_highspy(c, a_eq, b_eq, a_ub, b_ub, lb, ub) -> np.ndarray:
     """The same LP through the HiGHS Python interface, without scipy's checks (several times faster on the small
     windows of C3). Used when ``highspy`` is installed; ``tests/test_controllers.py`` compares both paths."""
@@ -262,8 +276,7 @@ def _solve_highspy(c, a_eq, b_eq, a_ub, b_ub, lb, ub) -> np.ndarray:
     lp.row_upper_ = np.r_[b_eq, b_ub]
     lp.a_matrix_.format_ = _highspy.MatrixFormat.kColwise
     lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = a.indptr, a.indices, a.data
-    h = _highspy.Highs()
-    h.setOptionValue("output_flag", False)
+    h = _highs_instance()
     h.passModel(lp)
     h.run()
     if h.getModelStatus() != _highspy.HighsModelStatus.kOptimal:
