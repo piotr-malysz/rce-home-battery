@@ -12,7 +12,7 @@ Without a battery (PLN/yr):
 
 | tariff | bill, median | cheapest for |
 |---|---|---|
-| G11 | 1,444 | 0% |
+| G11 | 1,442 | 0% |
 | G12 | 1,218 | 100% |
 | dynamic | 2,185 | 0% |
 
@@ -20,35 +20,35 @@ With a 10 kWh battery (PLN/yr, medians over households):
 
 | tariff | controller | bill | saving, same tariff | vs cheapest | vs cheapest, net of ageing | battery export, kWh | grid charging, kWh | cycles |
 |---|---|---|---|---|---|---|---|---|
-| G11 | C0 | 1,444 | 0 | -222 | - | 0 | 0 | - |
-| G11 | C1 | 763 | 739 | 449 | -805 | 0 | 0 | 185 |
-| G11 | C3b | 497 | 982 | 709 | -428 | 729 | 0 | 170 |
-| G11 | Cstar_head | 365 | 1,081 | 831 | -378 | 701 | 0 | 218 |
+| G11 | C0 | 1,442 | 0 | -226 | - | 0 | 0 | - |
+| G11 | C1 | 752 | 747 | 457 | -789 | 0 | 0 | 185 |
+| G11 | C3b | 506 | 949 | 688 | -483 | 1,086 | 0 | 179 |
+| G11 | Cstar_head | 328 | 1,133 | 888 | -361 | 1,322 | 0 | 236 |
 | G12 | C0 | 1,218 | 0 | 0 | - | 0 | 0 | - |
-| G12 | C1 | 692 | 522 | 522 | -719 | 0 | 0 | 185 |
-| G12 | C3b | 359 | 905 | 905 | -284 | 882 | 0 | 170 |
-| G12 | C3b-g | 293 | 921 | 921 | -227 | 0 | 874 | 196 |
-| G12 | Cstar_head | 252 | 977 | 977 | -224 | 782 | 0 | 217 |
-| G12 | Cstar-g | 197 | 1,047 | 1,047 | -118 | 0 | 829 | 219 |
-| dynamic | C0 | 2,185 | 0 | -967 | - | 0 | 0 | - |
-| dynamic | C1 | 1,116 | 1,149 | 186 | -1,047 | 0 | 0 | 185 |
-| dynamic | C3b | 960 | 1,337 | 318 | -750 | 0 | 0 | 156 |
-| dynamic | C3b-g | 494 | 1,697 | 688 | -562 | 0 | 913 | 223 |
-| dynamic | Cstar_head | 335 | 1,867 | 881 | -366 | 903 | 0 | 229 |
-| dynamic | Cstar-g | 314 | 1,882 | 867 | -404 | 0 | 941 | 229 |
+| G12 | C1 | 680 | 535 | 535 | -710 | 0 | 0 | 185 |
+| G12 | C3b | 366 | 893 | 893 | -386 | 1,519 | 0 | 198 |
+| G12 | C3b-g | 265 | 958 | 958 | -205 | 0 | 870 | 201 |
+| G12 | Cstar_head | 141 | 1,097 | 1,097 | -169 | 1,564 | 0 | 239 |
+| G12 | Cstar-g | 165 | 1,073 | 1,073 | -84 | 0 | 915 | 214 |
+| dynamic | C0 | 2,185 | 0 | -968 | - | 0 | 0 | - |
+| dynamic | C1 | 1,109 | 1,156 | 192 | -1,042 | 0 | 0 | 185 |
+| dynamic | C3b | 921 | 1,375 | 370 | -719 | 36 | 0 | 158 |
+| dynamic | C3b-g | 472 | 1,725 | 717 | -533 | 0 | 944 | 228 |
+| dynamic | Cstar_head | 289 | 1,922 | 919 | -360 | 1,117 | 0 | 239 |
+| dynamic | Cstar-g | 292 | 1,890 | 886 | -407 | 0 | 1,008 | 236 |
 
 Best causal option per household (tariff and controller with the highest net gain against the cheapest no-battery
-tariff): G12 C3b-g 96%, G12 C3b 4%; median net gain of that best option
--227 PLN/yr.
+tariff): G12 C3b-g 100%; median net gain of that best option
+-205 PLN/yr.
 
 Break-even price of 10 kWh, best causal controller per tariff, against the cheapest no-battery tariff (fade
 proportional, 10 years, median over households):
 
 | tariff | best causal controller | net gain vs cheapest, median | break-even, PLN/kWh | with PME2 |
 |---|---|---|---|---|
-| G11 | C3b | -428 | 490 | 700 |
-| G12 | C3b-g | -227 | 630 | 900 |
-| dynamic | C3b-g | -562 | 470 | 670 |
+| G11 | C3b | -483 | 470 | 590 |
+| G12 | C3b-g | -205 | 650 | 820 |
+| dynamic | C3b-g | -533 | 490 | 630 |
 
 ## PV 1.5 kWp per MWh
 
@@ -56,40 +56,40 @@ Without a battery (PLN/yr):
 
 | tariff | bill, median | cheapest for |
 |---|---|---|
-| G11 | 958 | 0% |
-| G12 | 647 | 100% |
+| G11 | 959 | 0% |
+| G12 | 645 | 100% |
 | dynamic | 1,022 | 0% |
 
 With a 10 kWh battery (PLN/yr, medians over households):
 
 | tariff | controller | bill | saving, same tariff | vs cheapest | vs cheapest, net of ageing | battery export, kWh | grid charging, kWh | cycles |
 |---|---|---|---|---|---|---|---|---|
-| G11 | C0 | 958 | 0 | -244 | - | 0 | 0 | - |
-| G11 | C1 | 206 | 738 | 402 | -905 | 0 | 0 | 201 |
-| G11 | C3b | 159 | 800 | 466 | -688 | 229 | 0 | 177 |
-| G11 | Cstar_head | 9 | 929 | 625 | -632 | 695 | 0 | 238 |
-| G12 | C0 | 647 | 0 | 0 | - | 0 | 0 | - |
-| G12 | C1 | 151 | 499 | 499 | -837 | 0 | 0 | 201 |
-| G12 | C3b | 22 | 646 | 646 | -549 | 246 | 0 | 171 |
-| G12 | C3b-g | -85 | 729 | 729 | -469 | 0 | 615 | 208 |
-| G12 | Cstar_head | -148 | 793 | 793 | -484 | 700 | 0 | 236 |
-| G12 | Cstar-g | -124 | 785 | 785 | -431 | 0 | 671 | 225 |
-| dynamic | C0 | 1,022 | 0 | -387 | - | 0 | 0 | - |
-| dynamic | C1 | 211 | 827 | 419 | -909 | 0 | 0 | 201 |
-| dynamic | C3b | 139 | 890 | 475 | -676 | 0 | 0 | 173 |
-| dynamic | C3b-g | -35 | 1,051 | 692 | -623 | 0 | 673 | 219 |
-| dynamic | Cstar_head | -99 | 1,127 | 717 | -568 | 771 | 0 | 244 |
-| dynamic | Cstar-g | -96 | 1,101 | 715 | -525 | 0 | 652 | 227 |
+| G11 | C0 | 959 | 0 | -242 | - | 0 | 0 | - |
+| G11 | C1 | 195 | 743 | 412 | -897 | 0 | 0 | 201 |
+| G11 | C3b | 159 | 769 | 456 | -742 | 616 | 0 | 185 |
+| G11 | Cstar_head | -63 | 972 | 672 | -631 | 960 | 0 | 265 |
+| G12 | C0 | 645 | 0 | 0 | - | 0 | 0 | - |
+| G12 | C1 | 137 | 510 | 510 | -829 | 0 | 0 | 201 |
+| G12 | C3b | 30 | 635 | 635 | -654 | 1,055 | 0 | 202 |
+| G12 | C3b-g | -104 | 742 | 742 | -459 | 0 | 648 | 206 |
+| G12 | Cstar_head | -230 | 881 | 881 | -467 | 1,285 | 0 | 266 |
+| G12 | Cstar-g | -142 | 817 | 817 | -397 | 0 | 676 | 223 |
+| dynamic | C0 | 1,022 | 0 | -382 | - | 0 | 0 | - |
+| dynamic | C1 | 203 | 826 | 424 | -901 | 0 | 0 | 201 |
+| dynamic | C3b | 126 | 939 | 515 | -665 | 33 | 0 | 175 |
+| dynamic | C3b-g | -65 | 1,071 | 714 | -597 | 0 | 698 | 223 |
+| dynamic | Cstar_head | -143 | 1,170 | 790 | -538 | 1,149 | 0 | 268 |
+| dynamic | Cstar-g | -106 | 1,120 | 738 | -515 | 0 | 717 | 232 |
 
 Best causal option per household (tariff and controller with the highest net gain against the cheapest no-battery
 tariff): G12 C3b-g 100%; median net gain of that best option
--469 PLN/yr.
+-459 PLN/yr.
 
 Break-even price of 10 kWh, best causal controller per tariff, against the cheapest no-battery tariff (fade
 proportional, 10 years, median over households):
 
 | tariff | best causal controller | net gain vs cheapest, median | break-even, PLN/kWh | with PME2 |
 |---|---|---|---|---|
-| G11 | C3b | -688 | 320 | 450 |
-| G12 | C3b-g | -469 | 490 | 710 |
-| dynamic | C3b-g | -623 | 470 | 670 |
+| G11 | C3b | -742 | 310 | 330 |
+| G12 | C3b-g | -459 | 500 | 530 |
+| dynamic | C3b-g | -597 | 480 | 510 |
