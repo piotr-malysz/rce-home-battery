@@ -9,30 +9,30 @@ per kWh in the H3 framework, v x 0.97^10 in the cost framework. Headline ageing.
 
 | PV | controller | valuation | PME2 | without residual | with residual | change |
 |---|---|---|---|---|---|---|
-| 1 | C1 | valued | no | 590 | 600 | +10 |
-| 1 | C1 | valued | yes | 760 | 810 | +50 |
-| 1 | C1 | proportional | no | 590 | 600 | +10 |
-| 1 | C1 | proportional | yes | 715 | 765 | +50 |
-| 1 | C1d | valued | no | 660 | 710 | +50 |
-| 1 | C1d | valued | yes | 855 | 965 | +110 |
-| 1 | C1d | proportional | no | 660 | 720 | +60 |
-| 1 | C1d | proportional | yes | 805 | 910 | +105 |
-| 1 | C3b | valued | no | 1,070 | 1,100 | +30 |
-| 1 | C3b | valued | yes | 1,120 | 1,180 | +60 |
-| 1 | C3b | proportional | no | 1,060 | 1,080 | +20 |
-| 1 | C3b | proportional | yes | 1,060 | 1,130 | +70 |
-| 1.5 | C1 | valued | no | 730 | 730 | +0 |
-| 1.5 | C1 | valued | yes | 775 | 795 | +20 |
-| 1.5 | C1 | proportional | no | 720 | 720 | +0 |
-| 1.5 | C1 | proportional | yes | 730 | 740 | +10 |
-| 1.5 | C1d | valued | no | 690 | 740 | +50 |
-| 1.5 | C1d | valued | yes | 805 | 890 | +85 |
-| 1.5 | C1d | proportional | no | 690 | 745 | +55 |
-| 1.5 | C1d | proportional | yes | 750 | 830 | +80 |
-| 1.5 | C3b | valued | no | 960 | 980 | +20 |
-| 1.5 | C3b | valued | yes | 960 | 1,010 | +50 |
-| 1.5 | C3b | proportional | no | 940 | 950 | +10 |
-| 1.5 | C3b | proportional | yes | 940 | 950 | +10 |
+| 1 | C1 | valued | no | 600 | 615 | +15 |
+| 1 | C1 | valued | yes | 750 | 810 | +60 |
+| 1 | C1 | proportional | no | 600 | 615 | +15 |
+| 1 | C1 | proportional | yes | 690 | 745 | +55 |
+| 1 | C1d | valued | no | 670 | 730 | +60 |
+| 1 | C1d | valued | yes | 835 | 945 | +110 |
+| 1 | C1d | proportional | no | 680 | 740 | +60 |
+| 1 | C1d | proportional | yes | 780 | 880 | +100 |
+| 1 | C3b | valued | no | 1,020 | 1,050 | +30 |
+| 1 | C3b | valued | yes | 1,030 | 1,090 | +60 |
+| 1 | C3b | proportional | no | 1,000 | 1,020 | +20 |
+| 1 | C3b | proportional | yes | 1,000 | 1,030 | +30 |
+| 1.5 | C1 | valued | no | 760 | 760 | +0 |
+| 1.5 | C1 | valued | yes | 760 | 760 | +0 |
+| 1.5 | C1 | proportional | no | 750 | 750 | +0 |
+| 1.5 | C1 | proportional | yes | 750 | 750 | +0 |
+| 1.5 | C1d | valued | no | 715 | 780 | +65 |
+| 1.5 | C1d | valued | yes | 715 | 780 | +65 |
+| 1.5 | C1d | proportional | no | 715 | 775 | +60 |
+| 1.5 | C1d | proportional | yes | 715 | 775 | +60 |
+| 1.5 | C3b | valued | no | 950 | 960 | +10 |
+| 1.5 | C3b | valued | yes | 950 | 960 | +10 |
+| 1.5 | C3b | proportional | no | 930 | 940 | +10 |
+| 1.5 | C3b | proportional | yes | 930 | 940 | +10 |
 
 Households with some capacity paying at market prices, with residual value (fade valued):
 
@@ -43,7 +43,7 @@ Households with some capacity paying at market prices, with residual value (fade
 | 1,500 | no | C3b | 0% |
 | 1,500 | yes | C1 | 0% |
 | 1,500 | yes | C1d | 0% |
-| 1,500 | yes | C3b | 2% |
+| 1,500 | yes | C3b | 0% |
 | 3,000 | no | C1 | 0% |
 | 3,000 | no | C1d | 0% |
 | 3,000 | no | C3b | 0% |
@@ -57,51 +57,51 @@ Median NPV, PLN (share of households for which it pays):
 
 | option | PV | NPV | low | low +PME2 | median | median +PME2 |
 |---|---|---|---|---|---|---|
-| C1 G11 | 1 | without residual | -5,922 (0%) | -3,222 (0%) | -18,922 (0%) | -12,322 (0%) |
-| C1 G11 | 1.5 | without residual | -6,281 (0%) | -3,581 (0%) | -19,281 (0%) | -12,681 (0%) |
-| C3b G11 | 1 | without residual | -4,073 (0%) | -1,373 (8%) | -17,073 (0%) | -10,473 (0%) |
-| C3b G11 | 1.5 | without residual | -5,789 (0%) | -3,089 (0%) | -18,789 (0%) | -12,189 (0%) |
-| C3b-g G12 | 1 | without residual | -2,665 (8%) | 35 (52%) | -15,665 (0%) | -9,065 (0%) |
-| C3b-g G12 | 1.5 | without residual | -4,030 (0%) | -1,330 (16%) | -17,030 (0%) | -10,430 (0%) |
-| C1d G11 | 1 | without residual | -5,322 (0%) | -2,622 (0%) | -18,322 (0%) | -11,722 (0%) |
-| C1d G11 | 1.5 | without residual | -5,967 (0%) | -3,267 (0%) | -18,967 (0%) | -12,367 (0%) |
-| C1d G12 | 1 | without residual | -4,696 (0%) | -1,996 (0%) | -17,696 (0%) | -11,096 (0%) |
-| C1d G12 | 1.5 | without residual | -5,183 (0%) | -2,483 (0%) | -18,183 (0%) | -11,583 (0%) |
-| C1 G11 | 1 | with residual | -5,574 (0%) | -2,874 (0%) | -18,307 (0%) | -11,707 (0%) |
-| C1 G11 | 1.5 | with residual | -6,122 (0%) | -3,422 (0%) | -18,924 (0%) | -12,324 (0%) |
-| C3b G11 | 1 | with residual | -3,439 (0%) | -739 (24%) | -15,870 (0%) | -9,270 (0%) |
-| C3b G11 | 1.5 | with residual | -5,267 (0%) | -2,567 (0%) | -17,746 (0%) | -11,146 (0%) |
-| C3b-g G12 | 1 | with residual | -2,125 (8%) | 575 (64%) | -14,520 (0%) | -7,920 (0%) |
-| C3b-g G12 | 1.5 | with residual | -3,560 (0%) | -860 (24%) | -16,081 (0%) | -9,481 (0%) |
-| C1d G11 | 1 | with residual | -4,725 (0%) | -2,025 (4%) | -17,130 (0%) | -10,530 (0%) |
-| C1d G11 | 1.5 | with residual | -5,430 (0%) | -2,730 (0%) | -17,904 (0%) | -11,304 (0%) |
-| C1d G12 | 1 | with residual | -4,165 (0%) | -1,465 (4%) | -16,567 (0%) | -9,967 (0%) |
-| C1d G12 | 1.5 | with residual | -4,679 (0%) | -1,979 (0%) | -17,224 (0%) | -10,624 (0%) |
+| C1 G11 | 1 | without residual | -5,866 (0%) | -3,876 (0%) | -18,866 (0%) | -12,976 (0%) |
+| C1 G11 | 1.5 | without residual | -6,216 (0%) | -5,774 (0%) | -19,216 (0%) | -18,774 (0%) |
+| C3b G11 | 1 | without residual | -4,242 (0%) | -2,448 (4%) | -17,242 (0%) | -11,573 (0%) |
+| C3b G11 | 1.5 | without residual | -5,862 (0%) | -5,452 (0%) | -18,862 (0%) | -18,452 (0%) |
+| C3b-g G12 | 1 | without residual | -2,445 (8%) | -638 (32%) | -15,445 (0%) | -10,112 (0%) |
+| C3b-g G12 | 1.5 | without residual | -3,946 (0%) | -3,381 (0%) | -16,946 (0%) | -15,918 (0%) |
+| C1d G11 | 1 | without residual | -5,259 (0%) | -3,363 (0%) | -18,259 (0%) | -12,463 (0%) |
+| C1d G11 | 1.5 | without residual | -5,909 (0%) | -5,726 (0%) | -18,909 (0%) | -18,726 (0%) |
+| C1d G12 | 1 | without residual | -4,626 (0%) | -2,700 (4%) | -17,626 (0%) | -11,800 (0%) |
+| C1d G12 | 1.5 | without residual | -5,102 (0%) | -4,966 (0%) | -18,102 (0%) | -17,966 (0%) |
+| C1 G11 | 1 | with residual | -5,549 (0%) | -3,436 (0%) | -18,232 (0%) | -11,953 (0%) |
+| C1 G11 | 1.5 | with residual | -6,060 (0%) | -5,700 (0%) | -18,868 (0%) | -18,626 (0%) |
+| C3b G11 | 1 | with residual | -3,811 (0%) | -1,854 (4%) | -16,200 (0%) | -10,486 (0%) |
+| C3b G11 | 1.5 | with residual | -5,447 (0%) | -5,011 (0%) | -17,956 (0%) | -17,682 (0%) |
+| C3b-g G12 | 1 | with residual | -1,931 (12%) | -25 (40%) | -14,351 (0%) | -8,778 (0%) |
+| C3b-g G12 | 1.5 | with residual | -3,485 (0%) | -2,742 (0%) | -16,014 (0%) | -15,599 (0%) |
+| C1d G11 | 1 | with residual | -4,662 (0%) | -2,741 (4%) | -17,070 (0%) | -11,218 (0%) |
+| C1d G11 | 1.5 | with residual | -5,391 (0%) | -5,247 (0%) | -17,843 (0%) | -17,767 (0%) |
+| C1d G12 | 1 | with residual | -4,062 (0%) | -2,077 (4%) | -16,487 (0%) | -10,554 (0%) |
+| C1d G12 | 1.5 | with residual | -4,624 (0%) | -4,429 (0%) | -17,145 (0%) | -16,892 (0%) |
 
 Break-even battery price v*, PLN per kWh (median household):
 
 | option | PV | NPV | F 2,000 | F 2,000 +PME2 | F 8,000 | F 8,000 +PME2 |
 |---|---|---|---|---|---|---|
-| C1 G11 | 1 | without residual | 108 | 240 | 0 | 0 |
-| C1 G11 | 1.5 | without residual | 72 | 188 | 0 | 0 |
-| C3b G11 | 1 | without residual | 293 | 504 | 0 | 0 |
-| C3b G11 | 1.5 | without residual | 121 | 259 | 0 | 0 |
-| C3b-g G12 | 1 | without residual | 434 | 705 | 0 | 105 |
-| C3b-g G12 | 1.5 | without residual | 297 | 510 | 0 | 0 |
-| C1d G11 | 1 | without residual | 168 | 325 | 0 | 0 |
-| C1d G11 | 1.5 | without residual | 103 | 233 | 0 | 0 |
-| C1d G12 | 1 | without residual | 230 | 415 | 0 | 0 |
-| C1d G12 | 1.5 | without residual | 182 | 345 | 0 | 0 |
-| C1 G11 | 1 | with residual | 114 | 259 | 0 | 0 |
-| C1 G11 | 1.5 | with residual | 73 | 197 | 0 | 0 |
-| C3b G11 | 1 | with residual | 322 | 580 | 0 | 0 |
-| C3b G11 | 1.5 | with residual | 128 | 287 | 0 | 0 |
-| C3b-g G12 | 1 | with residual | 467 | 794 | 0 | 114 |
-| C3b-g G12 | 1.5 | with residual | 318 | 564 | 0 | 0 |
-| C1d G11 | 1 | with residual | 183 | 371 | 0 | 0 |
-| C1d G11 | 1.5 | with residual | 112 | 263 | 0 | 0 |
-| C1d G12 | 1 | with residual | 249 | 465 | 0 | 0 |
-| C1d G12 | 1.5 | with residual | 195 | 384 | 0 | 0 |
+| C1 G11 | 1 | without residual | 113 | 207 | 0 | 0 |
+| C1 G11 | 1.5 | without residual | 78 | 93 | 0 | 0 |
+| C3b G11 | 1 | without residual | 276 | 400 | 0 | 0 |
+| C3b G11 | 1.5 | without residual | 114 | 131 | 0 | 0 |
+| C3b-g G12 | 1 | without residual | 456 | 627 | 0 | 27 |
+| C3b-g G12 | 1.5 | without residual | 305 | 333 | 0 | 0 |
+| C1d G11 | 1 | without residual | 174 | 269 | 0 | 0 |
+| C1d G11 | 1.5 | without residual | 109 | 126 | 0 | 0 |
+| C1d G12 | 1 | without residual | 237 | 359 | 0 | 0 |
+| C1d G12 | 1.5 | without residual | 190 | 194 | 0 | 0 |
+| C1 G11 | 1 | with residual | 117 | 216 | 0 | 0 |
+| C1 G11 | 1.5 | with residual | 79 | 98 | 0 | 0 |
+| C3b G11 | 1 | with residual | 298 | 435 | 0 | 0 |
+| C3b G11 | 1.5 | with residual | 121 | 154 | 0 | 0 |
+| C3b-g G12 | 1 | with residual | 489 | 697 | 0 | 31 |
+| C3b-g G12 | 1.5 | with residual | 326 | 356 | 0 | 0 |
+| C1d G11 | 1 | with residual | 190 | 303 | 0 | 0 |
+| C1d G11 | 1.5 | with residual | 118 | 137 | 0 | 0 |
+| C1d G12 | 1 | with residual | 258 | 397 | 0 | 0 |
+| C1d G12 | 1.5 | with residual | 205 | 206 | 0 | 0 |
 
 ## Best capacity on G11 against no battery on G11 (cost framework, fade valued)
 
@@ -109,11 +109,11 @@ Share of households for which some capacity pays, without and with residual valu
 
 | controller | PV | low, without | low +PME2, without | median +PME2, without | low, with | low +PME2, with | median +PME2, with |
 |---|---|---|---|---|---|---|---|
-| C1 | 1 | 0% | 11% | 0% | 0% | 20% | 0% |
-| C1 | 1.5 | 0% | 20% | 0% | 0% | 20% | 0% |
-| C1d | 1 | 0% | 43% | 0% | 0% | 64% | 0% |
-| C1d | 1.5 | 0% | 22% | 0% | 0% | 46% | 0% |
-| C3b | 1 | 8% | 76% | 0% | 12% | 88% | 0% |
-| C3b | 1.5 | 0% | 20% | 0% | 0% | 56% | 0% |
+| C1 | 1 | 0% | 5% | 0% | 0% | 15% | 0% |
+| C1 | 1.5 | 0% | 0% | 0% | 0% | 0% | 0% |
+| C1d | 1 | 0% | 38% | 0% | 0% | 61% | 0% |
+| C1d | 1.5 | 0% | 0% | 0% | 1% | 3% | 0% |
+| C3b | 1 | 8% | 68% | 0% | 8% | 88% | 0% |
+| C3b | 1.5 | 0% | 0% | 0% | 0% | 0% | 0% |
 
-**H5 re-read** (C1, G11, 10 kWh, median cost, no subsidy, median NPV): without residual: PV 1 -16,669 PLN, PV 1.5 -16,546 PLN; with residual: PV 1 -15,988 PLN, PV 1.5 -16,340 PLN - negative, H5 holds.
+**H5 re-read** (C1, G11, 10 kWh, median cost, no subsidy, median NPV): without residual: PV 1 -16,559 PLN, PV 1.5 -16,503 PLN; with residual: PV 1 -15,906 PLN, PV 1.5 -16,296 PLN - negative, H5 holds.
