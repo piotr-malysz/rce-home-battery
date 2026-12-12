@@ -1,0 +1,222 @@
+[
+ {
+  "household": "h01",
+  "C3b, reserve as run": {
+   "bill": 362.0889291134898,
+   "saving": 788.5060211777596,
+   "ageing": 1124.5095642599736,
+   "net": -336.0035430822139,
+   "forfeited": 476.2481672261019,
+   "battery_export_kwh": 965.4319204231776
+  },
+  "C3b, reserve until next charge": {
+   "bill": 312.62144099737185,
+   "saving": 837.9735092938777,
+   "ageing": 1106.331578350384,
+   "net": -268.35806905650634,
+   "forfeited": 512.6703821748912,
+   "battery_export_kwh": 840.8496086243003
+  },
+  "C3b export while PV curtailed": {
+   "steps": 43,
+   "curtailed kWh": 1.7241268756673571,
+   "battery export kWh in them": 33.89638931699565
+  },
+  "C3b PV charge and battery export in one step": {
+   "steps": 0,
+   "kWh exported": 0.0,
+   "kWh charged": 0.0
+  },
+  "C* passes": {
+   "bill": [
+    203.2,
+    229.5,
+    207.2
+   ],
+   "ageing": [
+    1205.9,
+    1164.6,
+    1173.1
+   ],
+   "net chosen by bill": -258.53040526428606,
+   "net chosen by bill + ageing": -229.74467713078718
+  },
+  "dynamic C*-g, lowest monthly energy cost": -5.840587902153912
+ },
+ {
+  "household": "h26",
+  "C3b, reserve as run": {
+   "bill": 486.60601507157975,
+   "saving": 939.8241877628686,
+   "ageing": 1185.02800586859,
+   "net": -245.20381810572144,
+   "forfeited": 570.4337073684168,
+   "battery_export_kwh": 1069.1052041746375
+  },
+  "C3b, reserve until next charge": {
+   "bill": 413.264123185911,
+   "saving": 1013.1660796485374,
+   "ageing": 1173.6906459526192,
+   "net": -160.52456630408176,
+   "forfeited": 605.0469436376467,
+   "battery_export_kwh": 931.1982939225109
+  },
+  "C3b export while PV curtailed": {
+   "steps": 29,
+   "curtailed kWh": 1.6556601320812625,
+   "battery export kWh in them": 29.277775477839924
+  },
+  "C3b PV charge and battery export in one step": {
+   "steps": 0,
+   "kWh exported": 0.0,
+   "kWh charged": 0.0
+  },
+  "C* passes": {
+   "bill": [
+    296.2,
+    320.6,
+    293.3
+   ],
+   "ageing": [
+    1263.9,
+    1233.4,
+    1240.9
+   ],
+   "net chosen by bill": -107.72972378440409,
+   "net chosen by bill + ageing": -107.72972378440409
+  },
+  "dynamic C*-g, lowest monthly energy cost": -0.9947547335476626
+ },
+ {
+  "household": "h40",
+  "C3b, reserve as run": {
+   "bill": 427.1756376039559,
+   "saving": 819.8856304386827,
+   "ageing": 1160.3126791329657,
+   "net": -340.42704869428303,
+   "forfeited": 593.5057531374127,
+   "battery_export_kwh": 1035.153278194218
+  },
+  "C3b, reserve until next charge": {
+   "bill": 369.82376736735387,
+   "saving": 877.2375006752848,
+   "ageing": 1149.1689915605677,
+   "net": -271.931490885283,
+   "forfeited": 631.873823562628,
+   "battery_export_kwh": 942.2674585091006
+  },
+  "C3b export while PV curtailed": {
+   "steps": 26,
+   "curtailed kWh": 0.9919788189873339,
+   "battery export kWh in them": 24.26943073252462
+  },
+  "C3b PV charge and battery export in one step": {
+   "steps": 0,
+   "kWh exported": 0.0,
+   "kWh charged": 0.0
+  },
+  "C* passes": {
+   "bill": [
+    241.5,
+    266.0,
+    242.6
+   ],
+   "ageing": [
+    1243.7,
+    1210.5,
+    1216.4
+   ],
+   "net chosen by bill": -238.05083369740055,
+   "net chosen by bill + ageing": -211.93891845455528
+  },
+  "dynamic C*-g, lowest monthly energy cost": -9.102495528750126
+ },
+ {
+  "household": "h50",
+  "C3b, reserve as run": {
+   "bill": 474.1124405590776,
+   "saving": 915.4155076453433,
+   "ageing": 1193.3737327844794,
+   "net": -277.9582251391362,
+   "forfeited": 647.1775727406599,
+   "battery_export_kwh": 1099.7815964970887
+  },
+  "C3b, reserve until next charge": {
+   "bill": 413.1440439897463,
+   "saving": 976.3839042146747,
+   "ageing": 1185.6609669962666,
+   "net": -209.2770627815919,
+   "forfeited": 706.2068455033688,
+   "battery_export_kwh": 998.2057536641756
+  },
+  "C3b export while PV curtailed": {
+   "steps": 38,
+   "curtailed kWh": 1.814435342209132,
+   "battery export kWh in them": 36.754275591027195
+  },
+  "C3b PV charge and battery export in one step": {
+   "steps": 0,
+   "kWh exported": 0.0,
+   "kWh charged": 0.0
+  },
+  "C* passes": {
+   "bill": [
+    285.3,
+    309.8,
+    283.0
+   ],
+   "ageing": [
+    1273.4,
+    1240.9,
+    1249.2
+   ],
+   "net chosen by bill": -142.6479704345952,
+   "net chosen by bill + ageing": -142.6479704345952
+  },
+  "dynamic C*-g, lowest monthly energy cost": -6.311970298223382
+ },
+ {
+  "household": "h59",
+  "C3b, reserve as run": {
+   "bill": 972.0663838605728,
+   "saving": 1024.508770762161,
+   "ageing": 1245.9956581955742,
+   "net": -221.48688743341313,
+   "forfeited": 426.1189247872294,
+   "battery_export_kwh": 1109.8738495089574
+  },
+  "C3b, reserve until next charge": {
+   "bill": 860.0006174700737,
+   "saving": 1136.57453715266,
+   "ageing": 1227.9211770216891,
+   "net": -91.3466398690291,
+   "forfeited": 566.081737271384,
+   "battery_export_kwh": 959.5944369193228
+  },
+  "C3b export while PV curtailed": {
+   "steps": 0,
+   "curtailed kWh": 0.0,
+   "battery export kWh in them": 0.0
+  },
+  "C3b PV charge and battery export in one step": {
+   "steps": 0,
+   "kWh exported": 0.0,
+   "kWh charged": 0.0
+  },
+  "C* passes": {
+   "bill": [
+    733.9,
+    674.9,
+    708.6
+   ],
+   "ageing": [
+    1316.3,
+    1299.5,
+    1289.6
+   ],
+   "net chosen by bill": 22.151671447104945,
+   "net chosen by bill + ageing": 22.151671447104945
+  },
+  "dynamic C*-g, lowest monthly energy cost": 6.825205193447704
+ }
+]

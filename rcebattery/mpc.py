@@ -233,6 +233,10 @@ class DynamicImport:
 
 
 NOWCAST_STEPS = 8  # two hours of measured PV
+# Second review (2026-12-12), point 5: the reserve held back for planned battery exports counts every export to the end
+# of the horizon, including energy the plan only charges later. True counts the exports before the next planned
+# charge. False reproduces the results of 2026-12-12.
+RESERVE_UNTIL_CHARGE = False
 NOWCAST_FADE_STEPS = 16  # the correction fades out over four hours
 
 
@@ -343,7 +347,11 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
                 grid_ch = max(min(p[GRID_CH], p_step - ch, max(battery.e_max - e, 0.0) / device.eta_charge), 0.0)
                 e += grid_ch * device.eta_charge
             cover = p[DIS_LOAD] > 1e-6 or planned_deficit[j] <= 1e-6
-            reserve = battery.e_min + plan[j + 1:, DIS_EXP].sum() / battery.eta_discharge
+            later = plan[j + 1:]
+            if RESERVE_UNTIL_CHARGE:  # only the exports planned before the plan charges again
+                charging = np.flatnonzero(later[:, PV_CH] + later[:, GRID_CH] > 1e-6)
+                later = later[: charging[0]] if charging.size else later
+            reserve = battery.e_min + later[:, DIS_EXP].sum() / battery.eta_discharge
             house = device.ac_to_deliver(min(d, p_step), max(e - reserve, 0.0)) if (cover and d > 0) else 0.0
             want_exp = 0.0
             if p[DIS_EXP] > 1e-6:

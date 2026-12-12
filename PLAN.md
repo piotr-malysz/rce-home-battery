@@ -368,6 +368,18 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Second review: findings (2026-12-12, 06:40, before any change)
+
+A second outside review raised 19 points; answers in `results/review/answers_round2.md`, checks in
+`analysis/review2_checks.py`. The published caches were all written after the corrections (point 4 did not occur).
+One real bug moves results: the MPC reserve for planned battery exports counted every export to the end of the
+horizon, including energy the plan only charges later, so on many nights C3b did not serve the house. Counting only
+the exports before the next planned charge raises C3b's net value by +68 to +130 PLN/yr (median +69, five
+households, PV 1.0). The explanation given above for C3b's lower gain (deposit values from C1's ledger) is therefore
+withdrawn until a rerun; C3b-g plans no battery exports and is unaffected. Two smaller ones: C* passes chosen by bill
+alone instead of bill plus ageing (0 to +29 PLN/yr), and a negative monthly energy cost on the dynamic tariff put into
+the deposit instead of credited (a few PLN). Nothing is changed or rerun yet.
+
 ## Corrections after the review: result (2026-12-12, 05:45)
 
 All results rerun once with the corrected pipeline (`analysis/rerun_all.sh`, 2026-12-11 09:11 to 2026-12-12 05:30;
