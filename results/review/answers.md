@@ -1,5 +1,12 @@
 # Review of 2026-12-11: answers to the 33 questions
 
+**Status 2026-12-12:** every fix listed below was applied in the main pipeline (PLAN.md, "Corrections after the
+review, design", registered before any rerun) and every result was rerun once (`analysis/rerun_all.sh`). The
+consistent export floor and the marginal wear became corrections of the controllers rather than new variants. Before
+and after: `results/review/before_after.md`. The conclusions hold; the largest change is C3b's gain over C1, down
+from +345 to +274 PLN/yr at PV 1.0, because its deposit values come from C1's ledger (see there). The numbers in the
+answers below describe the code before the corrections.
+
 Each answer was checked against the code, the cached data or a new computation. Numbers marked *checks* come from
 `analysis/review_checks.py` (five test-sample households h01, h26, h40, h50, h59; PV 1.0; G11; headline Naumann
 model; median device), written to `results/review/checks.json` and `household_*.json`. The solver comparison is in

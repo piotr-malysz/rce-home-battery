@@ -368,6 +368,36 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Corrections after the review: result (2026-12-12, 05:45)
+
+All results rerun once with the corrected pipeline (`analysis/rerun_all.sh`, 2026-12-11 09:11 to 2026-12-12 05:30;
+the cloud machine restarted twice and the sweeps resumed from their caches). Before and after:
+`results/review/before_after.md`. Medians, PLN/yr, 10 kWh, headline ageing; PV 1.0 [1.5].
+
+- **Self-consumption and perfect foresight barely move:** C1 net -513 [-606] (was -522 [-615]); C* - C1 +403
+  [+263] (was +391 [+267]). The best of C*'s passes forfeits more deposit (691 [1,485] PLN/yr) than the old second
+  plan did (433 [1,326]): a benchmark, not a bound, as registered.
+- **C3b gains less:** +274 [+156] over C1 (was +345 [+213]), 72 % [55 %] of C*'s gain (was 88 % [74 %]). With the floor
+  at the import price it exports 1,086 kWh a year from the battery (was 727) and forfeits 560 PLN of deposit (was
+  496): it plans with C1's deposit values (lambda = 1 at PV 1.0), which do not see that its own exports overflow the
+  deposit. The old floor (import + 0.19) held exports back and so made up for that by accident. Deposit learning on
+  C3b's own development-year ledger is the consistent fix; it needs the development protocol again and is not done.
+- **Hypotheses:** H1 supported at PV 1.0 (C4 - C1 +246, 95 % interval 52 to 491), no longer at PV 1.5 (+127, -53 to
+  278; was +162, 13 to 339). H2 not supported (C4 - C3b -20 [-28]). H3 reversed at PV 1.0, not supported at PV 1.5,
+  as before. H4 unchanged (calendar share 0.73). H5 holds (NPV -14,311 for the median-load household). H6 supported:
+  C5 - C3b +24 [+23], intervals 17 to 33 [15 to 31].
+- **Capacity:** median break-even with fade valued 600 [760] PLN/kWh under C1 (was 590 [730]) and 1,020 [950] under
+  C3b (was 1,070 [960]); with PME2 750 [760] under C1, since PME2 now excludes most PV 1.5 households.
+- **Tariffs and operators:** G12 stays cheapest without a battery for every household, and G12 with grid charging the
+  best battery option for every household and operator. Its net gain: -205 [-459] on mean rates (was -227 [-469]);
+  per operator -69 (PGE), -73 (Energa), -264 (Enea), -306 (Tauron), -358 (Stoen) at PV 1.0 (was -86 to -362).
+- **Cost:** with F = 2,000 the best option (C3b-g on G12) breaks even at 456 PLN/kWh, 627 with PME2 (was 434 and
+  705); at the low cost with PME2 its median NPV is -638 PLN, positive for 32 % of households (was +35, 52 %). H5
+  holds under the cost model (-16,559 [-16,503]). The 15-year variant, now crediting the life left, gives -13,574
+  for C3b-g at median cost (was -15,306).
+- **Spread:** at half the spread C3b - C1 falls to +95 at PV 1.0 (was +143); at PV 1.5 it rises to +189, above C*'s
+  +153.
+
 ## Corrections after the review, design (fixed 2026-12-11, 08:58, before any rerun)
 
 Decision of 2026-12-11, 08:39: every inconsistency found in the review is corrected in the main pipeline, and all

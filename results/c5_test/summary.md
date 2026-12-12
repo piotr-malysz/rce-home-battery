@@ -4,72 +4,72 @@ C5 = C3b with the calendar ageing cost of holding energy in the plan (calendar_s
 (results/c5_dev) by the rule registered in PLAN.md. C1d = C1 with forecast-based delayed charging (safety 0.8).
 Run once on the stage 2 test sample (25 households, 2025-12-01 to 2026-11-30), median device, headline
 ageing (naumann_lfp, lab); C1 and C3b rerun alongside for the weekly series; C* from stage 1.
-Intervals: weekly block bootstrap, 53 one-week blocks drawn jointly for all households, 2 000 replicates, interval
-of the median over households. **H6:** C5 earns more net value than C3b after headline ageing.
+Intervals: weekly block bootstrap, 53 one-week blocks drawn within their season and jointly for all households,
+2 000 replicates, interval of the median over households. **H6:** C5 earns more net value than C3b after headline ageing.
 
 ## PV 1 kWp per MWh of annual load
 
 | difference | median, PLN/yr | 95 % interval | households better off |
 |---|---|---|---|
-| C5 - C3b (H6) | 14 | 9 to 20 | 96% |
-| C5 - C1 | 359 | 103 to 644 | 100% |
-| C3b - C1 | 347 | 91 to 629 | 100% |
-| C1d - C1 | 183 | 162 to 222 | 100% |
+| C5 - C3b (H6) | 24 | 17 to 33 | 100% |
+| C5 - C1 | 298 | 102 to 543 | 100% |
+| C3b - C1 | 274 | 76 to 524 | 100% |
+| C1d - C1 | 184 | 167 to 213 | 100% |
 
-Share of C*'s gain over C1: C5 91%, C3b 89%, C1d 46%.
+Share of C*'s gain over C1: C5 78%, C3b 72%, C1d 46%.
 
 Behaviour (median over households; headline ageing):
 
 | controller | saving_pln | battery_export_kwh | export_kwh | import_kwh | efc_per_year | mean_soc | fade_pp_per_year | calendar_share | ageing_cost_pln | net_value_pln |
 |---|---|---|---|---|---|---|---|---|---|---|
-| C1 | 739.05 | 0.00 | 1,848.62 | 1,203.94 | 185.38 | 0.48 | 1.78 | 0.73 | 1,245.61 | -537.27 |
-| C3b | 982.17 | 729.17 | 2,621.55 | 1,976.54 | 169.94 | 0.35 | 1.65 | 0.69 | 1,154.96 | -166.43 |
-| C5 | 968.28 | 724.79 | 2,651.41 | 2,009.51 | 166.32 | 0.32 | 1.61 | 0.69 | 1,130.02 | -151.33 |
-| C1d | 804.36 | 0.00 | 1,888.31 | 1,250.07 | 179.61 | 0.40 | 1.63 | 0.71 | 1,141.74 | -337.38 |
+| C1 | 746.81 | 0.00 | 1,833.40 | 1,187.21 | 185.41 | 0.48 | 1.78 | 0.73 | 1,245.73 | -528.29 |
+| C3b | 948.97 | 1,085.90 | 2,724.64 | 2,103.13 | 178.98 | 0.36 | 1.70 | 0.68 | 1,193.37 | -240.29 |
+| C5 | 943.01 | 1,084.21 | 2,729.89 | 2,110.11 | 177.63 | 0.33 | 1.67 | 0.68 | 1,166.41 | -214.80 |
+| C1d | 832.57 | 0.00 | 1,869.88 | 1,231.72 | 179.60 | 0.40 | 1.63 | 0.71 | 1,141.78 | -315.15 |
 
 Differences by ageing model and scenario (median over households, PLN/yr):
 
 | model | scenario | C5 - C3b | C5 better off | C1d - C1 | C1d better off | C5 net value |
 |---|---|---|---|---|---|---|
-| lfp_250ah | field | 17 | 96% | 155 | 100% | -291 |
-| lfp_250ah | lab | 1 | 68% | 114 | 100% | 483 |
-| lfp_sony_murata | field | 25 | 96% | 164 | 100% | -352 |
-| lfp_sony_murata | lab | 8 | 96% | 136 | 100% | 340 |
-| naumann_lfp | field | 19 | 96% | 208 | 100% | -386 |
-| naumann_lfp | lab | 14 | 96% | 183 | 100% | -151 |
-| naumann_lfp | pack | 23 | 96% | 223 | 100% | -521 |
+| lfp_250ah | field | 16 | 100% | 157 | 100% | -378 |
+| lfp_250ah | lab | 6 | 96% | 115 | 100% | 437 |
+| lfp_sony_murata | field | 27 | 100% | 166 | 100% | -421 |
+| lfp_sony_murata | lab | 19 | 100% | 137 | 100% | 291 |
+| naumann_lfp | field | 30 | 100% | 207 | 100% | -458 |
+| naumann_lfp | lab | 24 | 100% | 184 | 100% | -215 |
+| naumann_lfp | pack | 34 | 100% | 222 | 100% | -597 |
 
 ## PV 1.5 kWp per MWh of annual load
 
 | difference | median, PLN/yr | 95 % interval | households better off |
 |---|---|---|---|
-| C5 - C3b (H6) | 18 | 10 to 25 | 100% |
-| C5 - C1 | 231 | 70 to 386 | 100% |
-| C3b - C1 | 213 | 53 to 368 | 100% |
-| C1d - C1 | 177 | 54 to 276 | 100% |
+| C5 - C3b (H6) | 23 | 15 to 31 | 100% |
+| C5 - C1 | 177 | -10 to 331 | 100% |
+| C3b - C1 | 156 | -31 to 306 | 100% |
+| C1d - C1 | 177 | 77 to 255 | 100% |
 
-Share of C*'s gain over C1: C5 79%, C3b 74%, C1d 70%.
+Share of C*'s gain over C1: C5 66%, C3b 55%, C1d 69%.
 
 Behaviour (median over households; headline ageing):
 
 | controller | saving_pln | battery_export_kwh | export_kwh | import_kwh | efc_per_year | mean_soc | fade_pp_per_year | calendar_share | ageing_cost_pln | net_value_pln |
 |---|---|---|---|---|---|---|---|---|---|---|
-| C1 | 737.84 | 0.00 | 4,224.35 | 952.41 | 200.55 | 0.54 | 1.90 | 0.73 | 1,328.95 | -635.92 |
-| C3b | 799.96 | 229.32 | 4,643.13 | 1,368.21 | 177.33 | 0.38 | 1.69 | 0.70 | 1,185.11 | -425.32 |
-| C5 | 784.67 | 229.33 | 4,698.74 | 1,415.16 | 172.26 | 0.34 | 1.64 | 0.70 | 1,151.30 | -404.84 |
-| C1d | 714.39 | 0.00 | 4,264.63 | 1,004.50 | 190.31 | 0.42 | 1.68 | 0.70 | 1,178.71 | -457.80 |
+| C1 | 743.29 | 0.00 | 4,201.67 | 927.24 | 200.56 | 0.54 | 1.90 | 0.73 | 1,329.02 | -629.31 |
+| C3b | 769.36 | 616.02 | 4,814.84 | 1,567.61 | 184.71 | 0.39 | 1.74 | 0.69 | 1,216.50 | -481.76 |
+| C5 | 758.84 | 612.83 | 4,853.39 | 1,601.82 | 180.90 | 0.36 | 1.69 | 0.69 | 1,185.21 | -459.49 |
+| C1d | 723.85 | 0.00 | 4,238.30 | 976.65 | 190.32 | 0.42 | 1.68 | 0.70 | 1,178.56 | -449.64 |
 
 Differences by ageing model and scenario (median over households, PLN/yr):
 
 | model | scenario | C5 - C3b | C5 better off | C1d - C1 | C1d better off | C5 net value |
 |---|---|---|---|---|---|---|
-| lfp_250ah | field | 29 | 100% | 110 | 100% | -543 |
-| lfp_250ah | lab | 3 | 96% | 74 | 100% | 241 |
-| lfp_sony_murata | field | 37 | 100% | 122 | 100% | -581 |
-| lfp_sony_murata | lab | 12 | 100% | 98 | 100% | 114 |
-| naumann_lfp | field | 26 | 100% | 206 | 100% | -655 |
-| naumann_lfp | lab | 18 | 100% | 177 | 100% | -405 |
-| naumann_lfp | pack | 30 | 100% | 227 | 100% | -793 |
+| lfp_250ah | field | 23 | 100% | 112 | 100% | -590 |
+| lfp_250ah | lab | 5 | 100% | 73 | 100% | 205 |
+| lfp_sony_murata | field | 35 | 100% | 124 | 100% | -648 |
+| lfp_sony_murata | lab | 16 | 100% | 99 | 100% | 70 |
+| naumann_lfp | field | 30 | 100% | 210 | 100% | -709 |
+| naumann_lfp | lab | 23 | 100% | 177 | 100% | -459 |
+| naumann_lfp | pack | 34 | 100% | 228 | 100% | -862 |
 
 
 ## Development run (results/c5_dev)

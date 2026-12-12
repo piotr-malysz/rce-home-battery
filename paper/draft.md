@@ -6,9 +6,11 @@ Dec 11, 2026 · @Piotr
 
 At median 2026 prices, a 10 kWh home battery does not pay for a Polish net-billing prosumer once its ageing is priced. This holds for every controller, import tariff, operator area and subsidy tested. The backtest runs 74 household load profiles on quarter-hour market prices (RCE) from December 2025 to November 2026. PV is sized at 1.0 and 1.5 kWp per MWh of annual load, and the runs use three LFP ageing models and measured inverter losses. Hypotheses, controllers and test periods were fixed in a written plan before the data they were tested on were seen.
 
-Self-consumption saves about 735 PLN a year on the bill, while the battery's ageing costs about 1,250 PLN a year, three quarters of it calendar ageing. A forecast-driven controller adds 316 PLN a year over self-consumption after ageing (95 % interval 63 to 599), 81 % of what perfect foresight adds. Quantile forecasts do not beat point forecasts (−27 PLN a year), and pricing calendar ageing in the plan adds only 14 PLN a year. A simple delayed-charging rule adds 183 PLN a year, because it stores the midday PV, when RCE is lowest.
+Self-consumption saves about 745 PLN a year on the bill, while the battery's ageing costs about 1,250 PLN a year, three quarters of it calendar ageing. A forecast-driven controller on quantile forecasts adds 246 PLN a year over self-consumption after ageing (95 % interval 52 to 491), 66 % of what perfect foresight adds; the same controller on point forecasts adds 274. Quantile forecasts do not beat point forecasts (−20 PLN a year), and pricing calendar ageing in the plan adds only 24 PLN a year. A simple delayed-charging rule adds 184 PLN a year, because it stores the midday PV, when RCE is lowest.
 
-Valuing capacity fade by what the lost capacity would have saved does not make the optimal battery smaller, so H3 is not supported. Without a battery, the two-zone G12 tariff is cheapest for every household in all five operator areas. With one, the best option is G12 with night-rate grid charging, which still loses 86–362 PLN a year net of ageing, depending on the operator. A 10 kWh battery breaks even only near 700 PLN per kWh, and only with an existing hybrid inverter and the PME2 subsidy. Crediting the battery's residual value at year 10 changes little.
+Valuing capacity fade by what the lost capacity would have saved does not make the optimal battery smaller, so H3 is not supported. Without a battery, the two-zone G12 tariff is cheapest for every household in all five operator areas. With one, the best option is G12 with night-rate grid charging, which still loses 69–358 PLN a year net of ageing under the headline ageing model, depending on the operator. With a 2,000 PLN fixed cost (an existing hybrid inverter), a 10 kWh battery breaks even at 456 PLN per kWh, or 627 with the PME2 subsidy. Crediting the battery's residual value changes little.
+
+An outside review found errors in the code and inconsistencies in the method; they were corrected in a design registered before a full rerun. The conclusions held. Most margins moved by tens of PLN a year; the forecast-driven controller lost 70, because it plans with deposit values that do not see its own exports.
 
 ## 1. Introduction
 
@@ -131,7 +133,7 @@ C5 adds a cost of holding energy to the LP. It is the calendar part above, linea
 c^{\mathrm{cal}}_t = A\,\breve g\!\left(\frac{e_t}{K}\right),\qquad A = \frac{K\,c_{\mathrm{repl}}}{0.2}\,\frac{k_T\,\Delta t}{2\sqrt{L\,g(0.37)}},\qquad g(s) = k_{\mathrm{SoC}}(s)^2
 ```
 
-Here ğ is the lower convex envelope of g on SoC 0.05–1 (the LP needs a convex cost), k\_T is the calendar rate at 20 °C, L = 10 years, Δt is one quarter-hour and 0.37 is C3b's mean state of charge on the development year. For 10 kWh, A = 0.0334 PLN per step, so holding 1 kWh for a day costs 0.14 PLN below 70 % SoC and 1.13 PLN above 95 %. The linearisation matches the change in scored ageing to within 1 %.
+Here ğ is the lower convex envelope of g on SoC 0.05–1 (the LP needs a convex cost), k\_T is the calendar rate at 20 °C, L = 10 years, Δt is one quarter-hour and 0.37 is C3b's mean state of charge on the development year. For 10 kWh, A = 0.0332 PLN per step, so holding 1 kWh for a day costs 0.14 PLN below 70 % SoC and 1.12 PLN above 95 %. The linearisation matches the change in scored ageing to within 1 %.
 
 Cell temperature, inverter discharge losses (Schmidt–Sauer form) and PV output:
 
@@ -187,12 +189,13 @@ The work ran in this order:
 5. Capacity sweep (H3), spread compression, import tariffs and cost scenarios, each registered before its run.
 6. C5 (H6) and the delayed-charging rule C1d developed on the development period, then scored once; C1d then run through the capacity, tariff and cost analyses.
 7. The NPV with residual value, and G11 and G12 per operator, each registered before its run.
+8. After an outside review, the corrections registered before any rerun, then every result above rerun once.
 
 The forecast-driven controllers run on a stratified sample of 25 households (every third by annual load), for compute. H1, H2 and H6 use a weekly block bootstrap: 53 one-week blocks, drawn within their season and jointly for all households, 2,000 replicates. Each household's resampled weekly bill difference is re-centred on its exact steady-state difference, the ageing difference is held at its yearly value, and the interval is that of the median over households. It answers how much a different year's weeks would move the result. The narrower interval from resampling households answers only how much the choice of households would.
 
 ## 5. Results: ageing and the value of a battery
 
-A 10 kWh battery under self-consumption saves about 735 PLN a year but ages by about 1,250 PLN a year. Its net value is therefore negative, and 73 % of that ageing is calendar ageing, paid whether the battery works or not.
+A 10 kWh battery under self-consumption saves about 745 PLN a year but ages by about 1,250 PLN a year. Its net value is therefore negative, and 73 % of that ageing is calendar ageing, paid whether the battery works or not.
 
 **Field check.** Under C1, the median household runs 234 equivalent full cycles a year (range 158–256), as home batteries do in the field. The Naumann et al. model as published loses 2.09 points of capacity a year over 8 years. That sits inside the 2–3 points Figgener et al. (2024) measured on 21 German home batteries. The BLAST-Lite models lose about 1 point and need a fitted factor of about 3.5, so Naumann is the headline. Inverter standby and part-load losses take 2–32 % of the battery's saving, depending on the device.
 
@@ -200,33 +203,35 @@ Medians over 74 households, PLN a year, PV 1.0 \[1.5\] kWp per MWh, headline age
 
 | Measure | C1 (self-consumption) | C\* (perfect foresight) |
 | --- | --- | --- |
-| Bill saving against no battery | 734 \[739\] | 1,106 \[945\] |
-| Net value after ageing | −522 \[−615\] | −114 \[−334\] |
-| Gain over C1, net of ageing | – | +391 \[+267\] |
+| Bill saving against no battery | 745 \[748\] | 1,160 \[996\] |
+| Net value after ageing | −513 \[−606\] | −95 \[−328\] |
+| Gain over C1, net of ageing | – | +403 \[+263\] |
 
-Perfect foresight adds 391 \[267\] PLN a year over self-consumption net of ageing, for every household and every ageing model (+250 to +410 at PV 1.0). That bounds what any causal controller can add. Under the BLAST models with lab scalars, the sign of the net value flips (C1 +163, C\* +499 at PV 1.0), so the level is model-dependent; the ordering is not.
+Perfect foresight adds 403 \[263\] PLN a year over self-consumption net of ageing, for every household and every ageing model (+226 to +439 at PV 1.0). It is a benchmark, not a bound on what a causal controller can add: it plans on one deposit value per month and loses 691 \[1,485\] PLN a year of deposit to the refund cap, and with half the price spread at PV 1.5 a causal controller beats it (Section 8). Under the BLAST models with lab scalars, the sign of the net value flips (C1 +173, C\* +525 at PV 1.0), so the level is model-dependent; the ordering is not.
 
-The deposit takes part of the battery's value. At PV 1.5, the battery raises forfeited deposit from 105 to 426 PLN a year, because it cuts the purchases the deposit would otherwise pay for.
+The deposit takes part of the battery's value. At PV 1.5, the battery raises forfeited deposit from 111 to 434 PLN a year, because it cuts the purchases the deposit would otherwise pay for.
 
 **H4 is supported under the headline but model-dependent.** The calendar share is 0.73, and it reaches 0.30 under six of seven model combinations; it fails for lfp\_250ah with the field scalar (0.27).
 
-**H5 is supported.** At the central 2,000 PLN/kWh, 10 kWh under C1 has a 10-year NPV of −14,375 \[−13,918\] PLN. It is negative in all 320 combinations of controller, ageing model, price (1,500–3,000 PLN/kWh) and subsidy. The best case, C\* with PME2 at 1,500 PLN/kWh, is about −2,400 PLN.
+**H5 is supported.** At the central 2,000 PLN/kWh, 10 kWh under C1 has a 10-year NPV of −14,667 \[−14,686\] PLN. The median is negative in all 352 combinations of controller, device, ageing model, price (1,500–3,000 PLN/kWh) and subsidy, and no household gains in any of them. The best median, perfect foresight with PME2 at 1,500 PLN/kWh, is about −5,300 PLN.
 
 ## 6. Results: forecast-driven control (H1, H2, H6)
 
-A forecast-driven controller recovers most of what perfect foresight adds at PV 1.0 kWp per MWh, but only once it stops selling stored energy below the price the house later pays. With larger PV, the causal controllers gain much less than foresight, because exports land in months whose deposit already overflows.
+A forecast-driven controller recovers about 70 % of what perfect foresight adds at PV 1.0 kWp per MWh, once it stops selling stored energy below the price the house later pays. With larger PV, the causal controllers gain much less than foresight, because exports land in months whose deposit already overflows.
 
 &#91;embedded content: results/c3b\_test, results/c4\_test, results/c5\_test, results/spread · 25-household test sample, December 2025 to November 2026\]
 
-**The registered C3 sold too much.** It exported 1,062 kWh a year from the battery and then bought about 750 kWh more for the house than the simple rule or perfect foresight. On the development period, a rule fixed beforehand chose the fix: export from the battery only when its value beats the import price plus wear (1.21 PLN/kWh). That controller, C3b, was then scored once on the test period. It beats self-consumption for every household and under every ageing model. Part of its gain is slower calendar ageing, because it charges later.
+**The registered C3 sold too much.** It exported 1,735 kWh a year from the battery and then imported about 650 kWh more than the simple price rule. On the development period, a rule fixed beforehand chose the fix: export from the battery only when its value beats the import price. As first registered, the floor added the wear cost (1.21 PLN/kWh); the corrections dropped it, because the discharge wear is paid whether the kWh goes to the grid now or to the house later. That controller, C3b, was scored once on the test period. It beats self-consumption by 274 \[156\] PLN a year after ageing, for every household and under every ageing model. Part of its gain is slower calendar ageing, because it charges later.
 
-**H1 is supported.** C4 earns +316 PLN a year over C1 after ageing (95 % interval 63 to 599) at PV 1.0, and +162 (13 to 339) at PV 1.5. It beats self-consumption for all 25 households.
+**Deposit values learnt from self-consumption mislead a controller that exports.** With the lower floor, C3b exports 1,086 kWh a year from the battery and forfeits 560 PLN of deposit at PV 1.0. It plans with the deposit values of self-consumption's ledger, which never overflows there, so it does not see that its own exports overflow the deposit. With the higher floor of the first registration it exported 727 kWh, forfeited 496 PLN and gained 345 PLN a year. Learning the deposit values from its own ledger on the development year is the consistent fix; it was not tested.
 
-**H2 is not supported as a clean comparison.** C4 beats the registered C3 by +182 \[+100\] PLN a year, but that gain comes from the export floor, not from quantiles. Against C3b, the same controller on point forecasts, C4 loses 27 \[37\] PLN a year (95 % interval −43 to −13), and it loses for every household. Its guard bands keep the battery fuller (mean state of charge 0.38 against 0.35), which costs about 20 PLN a year in calendar ageing. The development period had already shown the point forecast ahead of every quantile variant.
+**H1 is supported at PV 1.0 only.** C4 earns +246 PLN a year over C1 after ageing (95 % interval 52 to 491) at PV 1.0. At PV 1.5 it earns +127, but the interval, −53 to 278, includes zero. It beats self-consumption for all 25 households at both sizings.
 
-**H6 is supported, but the gain is small.** C5 beats C3b by 14 PLN a year (95 % interval 9 to 20) at PV 1.0 and by 18 (10 to 25) at PV 1.5. It gives up 14 \[18\] PLN on the bill and saves 27 \[35\] on ageing, as the mean state of charge falls from 0.35 to 0.32. The sign holds under all seven ageing combinations, though under lfp\_250ah with the lab scalar the gain is only 1 PLN. C3b already charges late, so pricing what it does by accident adds little.
+**H2 is not supported as a clean comparison.** C4 beats the registered C3 by +55 \[+96\] PLN a year, but that gain comes from the export floor, not from quantiles. Against C3b, the same controller on point forecasts, C4 loses 20 \[28\] PLN a year (95 % interval −30 to −10), and it loses for every household. Its guard bands keep the battery fuller (mean state of charge 0.38 against 0.36), which costs about 20 PLN a year in calendar ageing. The development period had already shown the point forecast ahead of every quantile variant.
 
-**A delayed-charging rule earns half or more of what control adds.** C1d is plain self-consumption that waits to charge until the forecast PV left in the day only just fills the battery. It beats C1 by 183 PLN a year (162 to 222) at PV 1.0 and by 177 (54 to 276) at PV 1.5, for every household and under every ageing model. Of that gain, 84 \[37\] PLN is on the bill and 102 \[141\] PLN is slower ageing. Against the prior expectation, it exports the morning PV, when RCE is still higher, and stores the midday PV, when RCE is lowest. It recovers 46 % \[70 %\] of what perfect foresight adds, without ever exporting from the battery.
+**H6 is supported, but the gain is small.** C5 beats C3b by 24 PLN a year (95 % interval 17 to 33) at PV 1.0 and by 23 (15 to 31) at PV 1.5. It gives up 5 \[12\] PLN on the bill and saves 30 \[35\] on ageing, as the mean state of charge falls from 0.36 to 0.33. The sign holds under all seven ageing combinations, though under lfp\_250ah with the lab scalar the gain is only 6 PLN. C3b already charges late, so pricing what it does by accident adds little.
+
+**A delayed-charging rule earns half or more of what control adds.** C1d is plain self-consumption that waits to charge until the forecast PV left in the day only just fills the battery. It beats C1 by 184 PLN a year (167 to 213) at PV 1.0 and by 177 (77 to 255) at PV 1.5, for every household and under every ageing model. Of that gain, 84 \[36\] PLN is on the bill and 102 \[141\] PLN is slower ageing. Against the prior expectation, it exports the morning PV, when RCE is still higher, and stores the midday PV, when RCE is lowest. It recovers 46 % \[69 %\] of what perfect foresight adds, without ever exporting from the battery.
 
 ## 7. Results: capacity and H3
 
@@ -242,21 +247,22 @@ Households whose best capacity K\* moves when fade is valued, C1, by battery pri
 
 | Battery price, PLN/kWh | PV | Median K\* without fade, kWh | Median K\* with fade, kWh | Moves down | Moves up |
 | --- | --- | --- | --- | --- | --- |
-| 250 | 1.0 | 10 | 10 | 0 | 24 |
+| 250 | 1.0 | 10 | 10 | 0 | 23 |
 | 500 | 1.0 | 7.5 | 7.5 | 5 | 9 |
-| 250 | 1.5 | 7.5 | 7.5 | 1 | 18 |
-| 500 | 1.5 | 5 | 5 | 1 | 9 |
-| 750 | 1.5 | 5 | 0 | 29 | 0 |
+| 750 | 1.0 | 0 | 0 | 11 | 0 |
+| 250 | 1.5 | 7.5 | 7.5 | 1 | 20 |
+| 500 | 1.5 | 5 | 5 | 0 | 7 |
+| 750 | 1.5 | 5 | 2.5 | 18 | 2 |
 
 The conventional valuation points the other way. Scaling the saving by state of health supports H3 at both sizings, because it values a lost kWh at the average saving per kWh rather than the marginal one. A cost-of-capacity valuation also supports H3, but as built it charges the capital twice and is not used.
 
-No capacity pays at 1,500–3,000 PLN/kWh, for any household or valuation, with or without PME2. The median break-even price with fade valued is 590 \[730\] PLN/kWh under C1 and 1,070 \[960\] under C3b. Small batteries also carry the inverter's fixed standby: 87 kWh a year at 2.5 kWh, about 40 % of their saving before standby.
+No capacity pays at 1,500–3,000 PLN/kWh, for any household or valuation, with or without PME2. The median break-even price with fade valued is 600 \[760\] PLN/kWh under C1 and 1,020 \[950\] under C3b. With PME2 it rises to 750 under C1 at PV 1.0 but not at PV 1.5, where the rule of 2 kWh per kWp excludes most households from the subsidy below 15 kWh. Small batteries also carry the inverter's fixed standby: 87 kWh a year at 2.5 kWh, about 40 % of their saving before standby.
 
-**Delayed charging moves the break-even only a little.** C1d was run through the same sweep on all 74 households, after a design registered beforehand. Its net gain over C1 grows with capacity: +76 PLN a year at 2.5 kWh, +198 at 10 and +244 at 20 (PV 1.0). Yet the median break-even rises only from 590 to 660 PLN/kWh at PV 1.0 (855 with PME2), and at PV 1.5 it falls from 730 to 690. The 10-year NPV credits no residual value, and no battery is replaced within 10 years. Slower ageing therefore counts only through the capacity left, about 1.5 points more after 10 years, worth under 15 PLN a year, while the net-value metric prices it at replacement cost. In the NPV, only C1d's bill gain remains (+87 PLN a year at 10 kWh, PV 1.0). At PV 1.5 that gain is negative for small batteries, which set the break-even there. Across tariffs C1d gains everywhere but is never the best option: G12 with grid charging stays best for 96 % \[100 %\] of households.
+**Delayed charging moves the break-even only a little.** C1d was run through the same sweep on all 74 households, after a design registered beforehand. Its net gain over C1 grows with capacity: +78 PLN a year at 2.5 kWh, +200 at 10 and +244 at 20 (PV 1.0). Yet the median break-even rises only from 600 to 670 PLN/kWh at PV 1.0 (835 with PME2), and at PV 1.5 it falls from 760 to 715. The 10-year NPV credits no residual value, and no battery is replaced within 10 years. Slower ageing therefore counts only through the capacity left, about 1.5 points more after 10 years, worth under 15 PLN a year, while the net-value metric prices it at replacement cost. In the NPV, only C1d's bill gain remains (+89 PLN a year at 10 kWh, PV 1.0). At PV 1.5 that gain is negative for small batteries, which set the break-even there. Across tariffs C1d gains everywhere but is never the best option: G12 with grid charging stays best for every household.
 
 ## 8. Results: a narrower price spread
 
-If storage halves the intra-day RCE spread, the forecast-driven controller's gain over self-consumption falls from 347 to 143 PLN a year. The conclusion that no battery pays only gets firmer.
+If storage halves the intra-day RCE spread, the forecast-driven controller's gain over self-consumption falls from 274 to 95 PLN a year. The conclusion that no battery pays only gets firmer.
 
 Each day's quarter-hour prices are scaled about the daily mean, RCE' = daily mean + f × (RCE − daily mean), with f = 0.75 and 0.50. The daily mean stays; at f = 0.50 the median daily max-minus-min falls from 0.72 to 0.36 PLN/kWh and negative quarter-hours from 3.4 % to 0.6 %. C1, C3b and C\* run on the test sample; the import tariff is unchanged.
 
@@ -264,48 +270,52 @@ Medians over 25 households, 10 kWh, PLN a year (break-even: PLN per kWh, fade va
 
 | Measure | PV | Spread 100 % | 75 % | 50 % |
 | --- | --- | --- | --- | --- |
-| C3b − C1, net of ageing | 1.0 | +347 | +245 | +143 |
-| C\* − C1, net of ageing | 1.0 | +389 | +259 | +144 |
-| C1 bill saving | 1.0 | 739 | 653 | 648 |
-| Break-even, C3b | 1.0 | 1,070 | 770 | 510 |
-| Break-even, C1 | 1.0 | 580 | 520 | 610 |
-| C3b − C1, net of ageing | 1.5 | +213 | +215 | +199 |
+| C3b − C1, net of ageing | 1.0 | +274 | +184 | +95 |
+| C\* − C1, net of ageing | 1.0 | +377 | +245 | +133 |
+| C1 bill saving | 1.0 | 747 | 659 | 660 |
+| Break-even, C3b | 1.0 | 1,020 | 790 | 510 |
+| Break-even, C1 | 1.0 | 590 | 530 | 630 |
+| C3b − C1, net of ageing | 1.5 | +156 | +168 | +189 |
+| C\* − C1, net of ageing | 1.5 | +265 | +192 | +153 |
 
-- **The value of control falls with the spread at PV 1.0,** in step with perfect foresight's; C3b keeps 89–97 % of it. At half the spread, C3b's bill saving (604) is below C1's (648), and its whole lead is slower calendar ageing.
+- **The value of control falls with the spread at PV 1.0,** in step with perfect foresight's; C3b keeps 71–79 % of it. At half the spread, C3b's bill saving (610) is below C1's (660), and its whole lead is slower calendar ageing.
+- **At PV 1.5 a narrower spread helps the causal controller.** It exports less from the battery (132 instead of 616 kWh a year) and so forfeits less deposit; at half the spread it gains more than perfect foresight, which loses value to the deposit cap.
 - **Self-consumption loses too.** A higher midday price makes the kWh stored instead of exported worth less. At half the spread the no-battery household's credit starts to exceed what its purchases use, which props C1 up.
-- **With half the spread, forecast-driven control no longer raises the price a battery can bear** above plain self-consumption (510 against 610 PLN/kWh at PV 1.0).
+- **With half the spread, forecast-driven control no longer raises the price a battery can bear** above plain self-consumption (510 against 630 PLN/kWh at PV 1.0).
 
 ## 9. Results: import tariffs and operators
 
-Without a battery, G12 is the cheapest 2026 tariff for every one of the 25 households, 226 \[311\] PLN a year below G11. With a battery, the best option is G12 with grid charging at the night rate, and it still loses 227 \[469\] PLN a year once ageing is priced.
+Without a battery, G12 is the cheapest 2026 tariff for every one of the 25 households, 224 \[314\] PLN a year below G11. With a battery, the best option is G12 with grid charging at the night rate, and it still loses 205 \[459\] PLN a year once ageing is priced.
 
 A battery's own value is measured here against the household's cheapest tariff without a battery, because switching tariff costs nothing. Medians over 25 households, 10 kWh, PLN a year, PV 1.0 \[1.5\]:
 
 | Measure | G11 | G12 | Dynamic |
 | --- | --- | --- | --- |
-| Bill without a battery | 1,444 \[958\] | 1,218 \[647\] | 2,185 \[1,022\] |
+| Bill without a battery | 1,442 \[959\] | 1,218 \[645\] | 2,185 \[1,022\] |
 | Best causal controller | C3b | C3b-g | C3b-g |
-| Its gain against the cheapest no-battery tariff | 709 \[466\] | 921 \[729\] | 688 \[692\] |
-| The same, net of ageing | −428 \[−688\] | −227 \[−469\] | −562 \[−623\] |
-| Break-even of 10 kWh, PLN/kWh (with PME2) | 490 (700) | 630 (900) | 470 (670) |
+| Its gain against the cheapest no-battery tariff | 688 \[456\] | 958 \[742\] | 717 \[714\] |
+| The same, net of ageing | −483 \[−742\] | −205 \[−459\] | −533 \[−597\] |
+| Break-even of 10 kWh, PLN/kWh (with PME2) | 470 (590) | 650 (820) | 490 (630) |
+
+These break-evens use capex proportional to capacity and no fixed cost, as the capacity sweep does; Section 10 adds the fixed cost.
 
 - **G12 suits a PV household without a battery.** It buys mostly in the evening and at night, and from 22:00 it pays 0.609 instead of 1.02 PLN/kWh.
 - **The dynamic tariff is the dearest.** Imports fall in high-price hours: in two households checked, the import-weighted day-ahead price was 0.67–0.69 PLN/kWh against a yearly mean of 0.57. The 2026 regulated energy price, 0.495 PLN/kWh net, sits below the market.
-- **Grid charging beats battery export under G12.** C3b-g charges about 870 \[615\] kWh a year from the grid at the night rate and serves the day zone. It is the best option for 24 of 25 households at PV 1.0 and for all at PV 1.5.
+- **Grid charging beats battery export under G12.** C3b-g charges about 870 \[648\] kWh a year from the grid at the night rate and serves the day zone. It is the best option for every household at both sizings.
 - **Against G11 as the status quo, a battery looks better than it is.** Part of what it seems to earn is the tariff switch, which needs no battery.
-- **Under the dynamic tariff, C3b never exports from the battery.** Its floor, the step's import price plus wear, always exceeds the export value. Perfect foresight, with no such floor, exports about 900 kWh a year.
+- **Under the dynamic tariff, C3b hardly exports from the battery** (36 kWh a year). Its floor, the step's import price, nearly always exceeds the export value. Perfect foresight, with no such floor, exports about 1,100 kWh a year.
 
 **Per operator.** In a run registered beforehand, each of the five operators got its own 2026 network rates, its incumbent seller's prices and its own G12 zones. The result held everywhere: G12 is the cheapest tariff without a battery for every household, and G12 with grid charging is the best battery option. The operator matters more than the zone layout.
 
 | operator | G12 saves vs G11 | net gain of C3b-g on G12 | break-even of 10 kWh, PLN/kWh (with PME2) |
 | --- | --- | --- | --- |
-| PGE | 289 \[298\] | −86 \[−349\] | 720 (1,030) |
-| Energa | 272 \[282\] | −99 \[−362\] | 720 (1,030) |
-| Stoen | 223 \[225\] | −362 \[−590\] | 540 (770) |
-| Tauron | 192 \[201\] | −310 \[−537\] | 570 (820) |
-| Enea | 182 \[211\] | −286 \[−566\] | 580 (830) |
+| PGE | 289 \[299\] | −69 \[−339\] | 750 (950) |
+| Energa | 273 \[282\] | −73 \[−340\] | 750 (940) |
+| Stoen | 224 \[225\] | −358 \[−580\] | 550 (700) |
+| Tauron | 193 \[197\] | −306 \[−531\] | 590 (750) |
+| Enea | 187 \[212\] | −264 \[−562\] | 600 (740) |
 
-In the PGE and Energa areas the G12 day price is highest, 1.25 PLN/kWh in total against 1.03–1.11 elsewhere, and so is the day–night spread that grid charging earns. PGE's summer afternoon hours (15–17 instead of 13–15) change almost nothing. The operator tariffs keep meter clocks on winter time unless the meter switches itself. On that basis the summer zones run an hour later on the local clock, which raises the bill without a battery by 48 PLN a year and improves the battery's net gain by 55.
+In the PGE and Energa areas the G12 day price is highest, 1.25 PLN/kWh in total against 1.03–1.11 elsewhere, and so is the day–night spread that grid charging earns. PGE's summer afternoon hours (15–17 instead of 13–15) change almost nothing. The operator tariffs keep meter clocks on winter time unless the meter switches itself. On that basis the summer zones run an hour later on the local clock, which raises the bill without a battery by 56 PLN a year and improves the battery's net gain by 60.
 
 ## 10. Results: cost scenarios
 
@@ -323,33 +333,35 @@ Median NPV of 10 kWh against the cheapest no-battery tariff, PLN (share of house
 
 | Option | Low | Low + PME2 | Median + PME2 | High + PME2 |
 | --- | --- | --- | --- | --- |
-| C1 on G11 | −5,922 (0 %) | −3,222 (0 %) | −12,322 (0 %) | −20,922 (0 %) |
-| C3b on G11 | −4,073 (0 %) | −1,373 (8 %) | −10,473 (0 %) | −19,073 (0 %) |
-| C3b-g on G12 | −2,665 (8 %) | +35 (52 %) | −9,065 (0 %) | −17,665 (0 %) |
+| C1 on G11 | −5,866 (0 %) | −3,876 (0 %) | −12,976 (0 %) | −21,576 (0 %) |
+| C3b on G11 | −4,242 (0 %) | −2,448 (4 %) | −11,573 (0 %) | −20,173 (0 %) |
+| C3b-g on G12 | −2,445 (8 %) | −638 (32 %) | −10,112 (0 %) | −18,845 (0 %) |
 
-- **Break-even battery prices.** With F = 2,000, the best option breaks even at a battery price of 434 PLN/kWh, or 705 with PME2. With F = 8,000 it never breaks even without PME2, and with PME2 only at about 105 PLN/kWh. The low scenario's 700 PLN/kWh sits at that edge: the median household breaks even and half the households gain.
-- **H5 holds under the new cost model.** C1 on G11 at median cost without subsidy has a median NPV of −16,669 \[−16,546\] PLN.
-- **Cheaper ageing changes little.** Re-planning with the low scenario's wear cost (0.094 instead of 0.188 PLN/kWh) moves NPV by under 100 PLN. The G12 spread of 0.54 PLN/kWh dwarfs either wear cost.
-- **Finance changes little within 10 years.** The discount rate (3–8 %) moves NPV by under 1,000 PLN. No battery falls below 80 % within 10 years, so the replacement threshold and price decline do not matter. A residual value for the battery's remaining life adds 600–1,100 PLN.
+The PME2 columns pay the subsidy only where 10 kWh is at least 2 kWh per kWp of PV, which excludes 9 of the 25 households at PV 1.0 and 21 at PV 1.5.
 
-**Crediting residual value changes little.** A sensitivity registered before the calculation credits the life left above 80 % state of health at year 10, linearly at the replacement price and discounted. Median break-even prices then rise by 0–50 PLN/kWh without PME2: C1 to 600 \[730\], C1d to 710 \[740\], C3b to 1,100 \[980\]. After 10 years a battery has little life left above the threshold, and small batteries under C1 have none. The best 10 kWh option (C3b-g on G12, low cost, PME2) goes from +35 to +575 PLN, positive for 64 % of households, and its break-even battery price with a 2,000 PLN fixed cost rises from 705 to 794 PLN/kWh. At median and high cost nothing pays, and H5 holds.
+- **Break-even battery prices.** With F = 2,000, the best option breaks even at a battery price of 456 PLN/kWh, or 627 with PME2. With F = 8,000 it never breaks even without PME2, and with PME2 only at about 27 PLN/kWh. The low scenario's 700 PLN/kWh lies just above that edge: the median household loses about 640 PLN over ten years and a third of households gain.
+- **H5 holds under the new cost model.** C1 on G11 at median cost without subsidy has a median NPV of −16,559 \[−16,503\] PLN.
+- **Cheaper ageing changes little.** Re-planning with the low scenario's wear cost (0.048 instead of 0.096 PLN/kWh) moves the break-even price by under 10 PLN/kWh. The G12 spread of 0.54 PLN/kWh dwarfs either wear cost.
+- **Finance changes little within 10 years.** The discount rate (3–8 %) moves NPV by under 1,000 PLN. No battery falls below 80 % within 10 years, so the replacement threshold and price decline do not matter. Over 15 years, with the replacement battery's remaining life credited, C3b-g at median cost improves from −15,445 to −13,574 PLN. A residual value at year 10 adds 600–1,100 PLN.
+
+**Crediting residual value changes little.** A sensitivity registered before the calculation credits the life left above 80 % state of health at year 10, linearly at the replacement price and discounted. Median break-even prices then rise by 0–65 PLN/kWh without PME2: C1 to 615 \[760\], C1d to 730 \[780\], C3b to 1,050 \[960\]. After 10 years a battery has little life left above the threshold, and small batteries under C1 have none. The best 10 kWh option (C3b-g on G12, low cost, PME2) goes from −638 to −25 PLN, positive for 40 % of households, and its break-even battery price with a 2,000 PLN fixed cost rises from 627 to 697 PLN/kWh. At median and high cost nothing pays, and H5 holds.
 
 ## 11. Discussion
 
-The battery's problem is not its control but its calendar ageing and its fixed cost. Calendar ageing costs about 900 PLN a year at 10 kWh whether the battery works or not, and good control adds at most about 390 PLN a year.
+The battery's problem is not its control but its calendar ageing and its fixed cost. Calendar ageing costs about 900 PLN a year at 10 kWh whether the battery works or not, and even perfect foresight adds only about 400 PLN a year.
 
-Ranked by size, the levers for 10 kWh at PV 1.0 are these, with upfront sums spread over ten years at 5 %. First comes what the household pays upfront: buying a hybrid inverter or not (about 780 PLN a year) and a battery at 1,400 rather than 700 PLN/kWh (about 910). Next come the subsidy (350–850 PLN a year) and control (180–350). The tariff and the operator's area add about 200 PLN a year each. Last comes pricing calendar ageing in the plan (about 15).
+Ranked by size, the levers for 10 kWh at PV 1.0 are these, with upfront sums spread over ten years at 5 %. First comes what the household pays upfront: buying a hybrid inverter or not (about 780 PLN a year) and a battery at 1,400 rather than 700 PLN/kWh (about 910). Next come the subsidy (up to 850 PLN a year, where the battery qualifies) and control (180–270). The tariff and the operator's area add about 200 PLN a year each. Last comes pricing calendar ageing in the plan (about 25).
 
 **For households,** the order of steps matters:
 
-1. Switch a PV household to G12; it saves 180–300 PLN a year, depending on the operator, with no investment.
-2. Consider a battery only where PV already runs on a hybrid inverter with backup, the battery costs well under 1,000 PLN/kWh, and PME2 applies. The case is strongest in the PGE and Energa areas.
+1. Switch a PV household to G12; it saves 190–290 PLN a year, depending on the operator, with no investment.
+2. Consider a battery only where PV already runs on a hybrid inverter with backup, the battery costs well under 1,000 PLN/kWh, and PME2 applies, which needs at least 2 kWh of battery per kWp of PV. The case is strongest in the PGE and Energa areas.
 3. Run it with an export floor or night-rate grid charging, not plain self-consumption. Where the inverter offers only rules, forecast-based delayed charging still adds about 180 PLN a year.
 
 **For policy,** four features of the rules shape the result:
 
 - The deposit absorbs part of a battery's value: once a month's credit overflows the refund cap, an extra PLN of export is worth 0.24.
-- PME2 decides the sign at the margin, but only for cheap batteries.
+- PME2 decides the sign at the margin, but only for cheap batteries, and its rule of 2 kWh per kWp asks larger PV systems for larger batteries than pay.
 - A regulated tariff below the market price makes the dynamic tariff the dearest choice for a PV household, which blunts the price signal storage is meant to answer.
 - In four of the five operator areas, network rates set most of the G12 day–night spread, so the distribution tariff decides more than the energy price where a battery comes closest to paying. Meter clocks kept on winter time also move the summer zones an hour later than the tariff tables suggest.
 
@@ -358,17 +370,17 @@ Ranked by size, the levers for 10 kWh at PV 1.0 are these, with upfront sums spr
 | Study | Setting | Reported there | This study |
 | --- | --- | --- | --- |
 | [Figgener et al. 2024](https://doi.org/10.1038/s41560-024-01620-9) | 21 German home batteries, up to 8 years | 2–3 points of capacity lost a year | Naumann model under C1: 2.09 points a year |
-| [Mirletz and Laws 2023](https://docs.nrel.gov/docs/fy23osti/86194.pdf) | US behind-the-meter PV-battery | Perfect forecasts overstate value by 1–8 % against day-ahead forecasts | C\* bill saving 10 % above C3b's (1,081 against 982 PLN) |
-| Uniejewski and Weron 2021, via [Nitka and Weron 2023](https://doi.org/10.37190/ord230307) | Polish day-ahead bidding | Quantile bidding earns 5–19 % more than point forecasts | Quantile guard bands lose 27 PLN a year (H2) |
+| [Mirletz and Laws 2023](https://docs.nrel.gov/docs/fy23osti/86194.pdf) | US behind-the-meter PV-battery | Perfect forecasts overstate value by 1–8 % against day-ahead forecasts | C\* bill saving 19 % above C3b's (1,133 against 949 PLN) |
+| Uniejewski and Weron 2021, via [Nitka and Weron 2023](https://doi.org/10.37190/ord230307) | Polish day-ahead bidding | Quantile bidding earns 5–19 % more than point forecasts | Quantile guard bands lose 20 PLN a year (H2) |
 | [Matsumoto and Sasanuma 2026](https://doi.org/10.2139/ssrn.6598009) | Japanese day-ahead arbitrage | Guard bands on forecast prices curb trading driven by forecast noise | Guard bands on PV and load keep the battery fuller and cost calendar ageing |
-| [Collath et al. 2023](https://doi.org/10.1016/j.apenergy.2023.121531) | LFP arbitrage, lifetime MPC | Ageing cost tuned by lifetime simulation beats a price-based one; a linear calendar term adds 24.9 % lifetime profit | Halving the wear cost moves NPV by under 100 PLN; pricing calendar ageing in the LP (C5) adds 14 PLN a year |
+| [Collath et al. 2023](https://doi.org/10.1016/j.apenergy.2023.121531) | LFP arbitrage, lifetime MPC | Ageing cost tuned by lifetime simulation beats a price-based one; a linear calendar term adds 24.9 % lifetime profit | Halving the wear cost moves the break-even by under 10 PLN/kWh; pricing calendar ageing in the LP (C5) adds 24 PLN a year |
 | [Lorenz et al. 2026](https://doi.org/10.1016/j.enpol.2025.114952) | 448 German households, 5 years | A dynamic tariff at a similar price level adds 12.7 % to a 10 kWh battery's net gain | The Polish dynamic tariff sits above the regulated one and is the dearest option |
-| [Jakus et al. 2025](https://doi.org/10.3390/en18092391) | Croatia, 15-minute net billing | Optimum 3–7 kWh at 200 EUR/kWh; storage fails at 450 EUR/kWh with high sellback | Median break-even 590–1,070 PLN/kWh, about 140–250 EUR/kWh |
+| [Jakus et al. 2025](https://doi.org/10.3390/en18092391) | Croatia, 15-minute net billing | Optimum 3–7 kWh at 200 EUR/kWh; storage fails at 450 EUR/kWh with high sellback | Median break-even 600–1,020 PLN/kWh, about 140–240 EUR/kWh |
 | [Michalski et al. 2024](https://doi.org/10.3390/su16135635) | Poland, 5 kWp, hourly net-billing, 2023 prices | Storage lifts sales profit by 35 %; payback exceeds the warranty unless cheap and subsidised | The same verdict, with ageing priced |
 | [Neugebauer et al. 2024](https://doi.org/10.3390/en17133075) | Northeast Poland, 30 years | Under net-billing with slow price growth, PV without storage is optimal | No capacity pays at market prices |
 | [Wiśniewski and Pawlak 2025](https://doi.org/10.3390/en18246615) | One Polish household, net-billing | 6 kWp with 15 kWh: NPV +599 EUR over 10 years without subsidy | Negative at median prices once fade, standby and fixed cost are priced |
 | [Kazanecka et al. 2026](https://doi.org/10.3390/en19051383) | One Polish house, PGE dynamic tariff, four days | Up to 30 % lower daily cost than a fixed tariff | Over a full year, the dynamic tariff is the dearest for a PV household |
-| [Savelli 2026](https://zenodo.org/records/19355160) | European market model, 2030–2040 | 10 % more storage capacity cuts storage profit by 8 % | Halving the intra-day spread cuts the value of control by 59 % (PV 1.0) |
+| [Savelli 2026](https://zenodo.org/records/19355160) | European market model, 2030–2040 | 10 % more storage capacity cuts storage profit by 8 % | Halving the intra-day spread cuts the value of control by 65 % (PV 1.0) |
 
 Two contrasts stand out. Guard bands lose here because a fuller battery ages faster on the calendar, a cost absent from day-ahead bidding. And Collath et al.'s calendar term, tested here as C5, adds little, because C3b already holds a low state of charge.
 
@@ -381,21 +393,24 @@ The Polish studies that count costs reach the same verdict by other routes. Mich
 - **Loads:** German 2010 profiles on a Polish calendar, at one location (Warsaw).
 - **Prices:** one year, 2026, with a regulated tariff below the market.
 - **Ageing:** lab-fitted models. Naumann passes the field check as published; the BLAST models need a fitted factor.
-- **Rules:** the refund-cap base and same-month use of a credit are interpretations. The deposit payout at a change of seller from 17 January 2027 may change the deposit's value.
-- **Tariffs:** the dynamic tariff takes RCE as the day-ahead price, unchecked against TGE data. Each operator's G12 is modelled with the zone hours its tariff or secondary sources give (Enea's clock hours and Stoen's 2026 layout are from secondary sources), and fixed charges are left out.
+- **Rules:** the refund-cap base and same-month use of a credit are interpretations, and the legality of grid charging rests on lawyers' readings. The deposit payout at a change of seller from 17 January 2027 may change the deposit's value.
+- **Deposit learning:** the forecast-driven controllers plan with the deposit values of self-consumption's ledger, which do not see their own exports overflow the deposit. This costs C3b about 70 PLN a year against its stricter first floor; learning from its own ledger was not tested.
+- **PV:** modelled from hourly weather, not measured, so quarter-hour variability is missing.
+- **Tariffs:** one dynamic offer, with RCE as the day-ahead price, unchecked against TGE data. Each operator's G12 is modelled with the zone hours its tariff or secondary sources give (Enea's clock hours and Stoen's 2026 layout are from secondary sources), and fixed charges are left out.
 - **Sample:** the forecast-driven controllers run on 25 of the 74 households.
-- **Costs:** from retail sources, not a price index. The NPV credits no residual value unless stated, so it sees little of a controller's effect on ageing within 10 years, which the net-value metric prices in full. Crediting the life left at year 10 moves break-even prices by 0–50 PLN/kWh without PME2.
+- **Costs:** from retail sources, not a price index. The 10-year NPV credits no residual value unless stated, so it sees little of a controller's effect on ageing within 10 years, which the net-value metric prices in full. Crediting the life left at year 10 moves break-even prices by 0–65 PLN/kWh without PME2.
+- **Selections:** the controller options chosen on the development period (C3b's options, C4's quantiles, C5's scale, C1d's safety factor) were kept after the corrections, not chosen again.
 - **Not modelled:** grid charging in order to export, and PV disconnections from high grid voltage, which a battery could reduce.
 
-**Further work:** measured Polish household loads, and a second year of RCE once the quarter-hour market has a longer record. Battery prices should come from an index. The deposit payout at a change of seller from 2027 should be modelled. A rule that a stock hybrid inverter can run should be tested, combining delayed PV charging with night-rate grid charging under G12.
+**Further work:** deposit learning on a controller's own ledger, measured Polish household loads, and a second year of RCE once the quarter-hour market has a longer record. Battery prices should come from an index. The deposit payout at a change of seller from 2027 should be modelled. A rule that a stock hybrid inverter can run should be tested, combining delayed PV charging with night-rate grid charging under G12.
 
 ## 12. Conclusion
 
 Under Polish net-billing at 2026 prices, a home battery does not pay once its ageing is priced, in any of the five operator areas, except at the edge. That edge is a cheap battery added to an existing hybrid inverter, with PME2, on G12 with night-rate grid charging, and it lies closest in the PGE and Energa areas.
 
-Forecast-driven control recovers most of what perfect foresight adds, provided it never sells stored energy below the price the house later pays. Quantile guard bands do not help, and pricing calendar ageing in the plan adds about 15 PLN a year. A plain delayed-charging rule adds about 180 PLN a year to self-consumption. Pricing ageing does not shrink the optimal battery; it lowers the price at which any battery pays.
+Forecast-driven control recovers about 70 % of what perfect foresight adds, provided it never sells stored energy below the price the house later pays and knows what its exports do to the deposit. Quantile guard bands do not help, and pricing calendar ageing in the plan adds about 25 PLN a year. A plain delayed-charging rule adds about 180 PLN a year to self-consumption. Pricing ageing does not shrink the optimal battery; it lowers the price at which any battery pays.
 
-A narrower price spread shrinks the value of control further. For a PV household the cheapest step is a tariff, not a battery: G12 saves 180–300 PLN a year with no investment and no ageing.
+A narrower price spread shrinks the value of control further. For a PV household the cheapest step is a tariff, not a battery: G12 saves 190–290 PLN a year with no investment and no ageing.
 
 ## Data, code and sources
 
