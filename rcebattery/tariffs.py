@@ -1,16 +1,14 @@
 """Polish net-billing settlement for a prosumer paid at RCE.
 
-Rules as of 2026-12 (see PLAN.md, "Rules modelled"):
-- exported energy is valued at RCE x 1.23 and credited to the prosumer deposit;
-- a negative RCE credits nothing;
-- each monthly credit can pay for purchased energy for 12 months, oldest first;
-- what is left of a credit after 12 months is refunded up to a cap (30% under RCE, 20% under RCEm) and the rest
-  is forfeited;
+Rules as of 2026-12 (see PLAN.md, "Rules modelled" and "Second corrections, design"):
+- import and export are balanced over each clock hour; the hour's net export is split equally over its quarter-hours
+  and each part valued at that quarter's RCE (``netting="hour"``);
+- exported energy is valued at RCE x 1.23 and credited to the prosumer deposit; a negative RCE credits nothing;
+- a month's credit is assigned in the next month and pays for purchased energy for 12 months from then, oldest first
+  (``deposit_next_month=True``);
+- what is left of a credit after that is refunded up to a cap (30% under RCE, 20% under RCEm) of the export value
+  without the 1.23 factor, and the rest is forfeited;
 - the deposit pays for energy only, never for distribution or fixed charges.
-
-Two points are assumptions, flagged in PLAN.md as open questions:
-- a credit can already pay for energy bought in the month it was earned;
-- the refund cap is a share of the export value without the 1.23 factor (``refund_base_includes_factor=False``).
 """
 
 from __future__ import annotations
@@ -23,10 +21,16 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class NetBillingRules:
+    """``netting``: "hour" balances import and export over each clock hour (the sellers' rule); "step" per quarter-hour
+    (round 1). ``deposit_next_month``: a month's credit is usable from the next month for ``deposit_months`` months
+    (the rule); False makes it usable from the export month itself (round 1)."""
+
     correction_factor: float = 1.23
     deposit_months: int = 12
     refund_cap_share: float = 0.30
     refund_base_includes_factor: bool = False
+    netting: str = "hour"
+    deposit_next_month: bool = True
 
 
 @dataclass(frozen=True)
@@ -167,6 +171,28 @@ def export_value(rce_pln_per_kwh: pd.Series, export_kwh: pd.Series, factor: floa
     return np.maximum(rce_pln_per_kwh, 0.0) * export_kwh * factor
 
 
+def _hour_key(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    """The clock hour of each step (in UTC, which keeps DST days unambiguous; offsets are whole hours)."""
+    return (index.tz_convert("UTC") if index.tz is not None else index).floor("h")
+
+
+def balance_hourly(flows: pd.DataFrame) -> pd.DataFrame:
+    """Hourly balancing at the meter: import and export are summed over each clock hour and netted; the net amount is
+    split equally over the hour's steps (the hour's quantity divided by four and priced per quarter-hour). Same
+    index and columns (``import_kwh``, ``export_kwh``)."""
+    key = _hour_key(flows.index)
+    net = (flows["import_kwh"] - flows["export_kwh"]).groupby(key).transform("sum")
+    n = flows["import_kwh"].groupby(key).transform("size")
+    return pd.DataFrame({"import_kwh": net.clip(lower=0.0) / n, "export_kwh": (-net).clip(lower=0.0) / n},
+                        index=flows.index)
+
+
+def hourly_export_price(rce: pd.Series) -> pd.Series:
+    """Value of one more kWh exported in any quarter of a net-export hour under hourly balancing: the mean of the
+    hour's max(RCE, 0), on the quarter-hour index (PLN/kWh, before the 1.23 factor)."""
+    return np.maximum(rce, 0.0).groupby(_hour_key(rce.index)).transform("mean")
+
+
 def settle(
     flows: pd.DataFrame,
     rce: pd.Series,
@@ -178,14 +204,23 @@ def settle(
     ``flows`` needs columns ``import_kwh`` (all energy taken from the grid) and ``export_kwh`` on a DatetimeIndex.
     Returns one row per month with the deposit ledger and the cash paid.
     """
+    if rules.netting == "hour":
+        flows = balance_hourly(flows)
+    elif rules.netting != "step":
+        raise ValueError(f"unknown netting {rules.netting!r}")
     idx = flows.index
     local = idx.tz_localize(None) if idx.tz is not None else idx
     month = local.to_period("M")
-    energy_cost = (tariff.energy_price_series(idx) * flows["import_kwh"]).groupby(month).sum()
-    dist_cost = (tariff.distribution_series(idx) * flows["import_kwh"]).groupby(month).sum()
-    base_value = export_value(rce.reindex(idx), flows["export_kwh"]).groupby(month).sum()
+    steps = {"energy cost": tariff.energy_price_series(idx) * flows["import_kwh"],
+             "distribution cost": tariff.distribution_series(idx) * flows["import_kwh"],
+             "export value": export_value(rce.reindex(idx), flows["export_kwh"])}
+    for name, series in steps.items():  # second review, point 10: a gap in prices or flows must not pass as zero
+        if series.isna().any():
+            raise ValueError(f"settle: {name} is NaN at {int(series.isna().sum())} steps, first {series.index[series.isna()][0]}")
+    energy_cost, dist_cost, base_value = (steps[k].groupby(month).sum() for k in steps)
     credit = base_value * rules.correction_factor
     refund_base = credit if rules.refund_base_includes_factor else base_value
+    lag = 1 if rules.deposit_next_month else 0
 
     months = energy_cost.index
     lots: list[list] = []  # [month, remaining amount, refund cap]
@@ -196,7 +231,7 @@ def settle(
         # expire lots older than the deposit window, before this month's purchases
         keep = []
         for lot in lots:
-            if (m - lot[0]).n >= rules.deposit_months:
+            if (m - lot[0]).n >= rules.deposit_months + lag:
                 paid_back = min(lot[1], lot[2])
                 refund += paid_back
                 forfeited += lot[1] - paid_back
@@ -204,17 +239,21 @@ def settle(
             else:
                 keep.append(lot)
         lots = keep
-        lots.append([m, float(credit.get(m, 0.0)), rules.refund_cap_share * float(refund_base.get(m, 0.0))])
+        new_lot = [m, float(credit.get(m, 0.0)), rules.refund_cap_share * float(refund_base.get(m, 0.0))]
         fate[m] = {"credit": float(credit.get(m, 0.0)), "refund": 0.0, "forfeited": 0.0, "open": True}
+        if not lag:  # round 1: the month's own credit pays for the month's energy
+            lots.append(new_lot)
 
         due = float(energy_cost[m])
         used = 0.0
-        for lot in lots:  # oldest first
+        for lot in lots if due > 0 else ():  # oldest first; a negative cost (dynamic tariff) is credited in cash
             take = min(lot[1], due - used)
             lot[1] -= take
             used += take
             if used >= due:
                 break
+        if lag:  # assigned to the account in the next month
+            lots.append(new_lot)
         rows.append(
             {
                 "month": m,
@@ -253,12 +292,14 @@ def marginal_deposit_value(bill: pd.DataFrame, rules: NetBillingRules = NetBilli
 def deposit_shadow_price(bill: pd.DataFrame, rules: NetBillingRules = NetBillingRules()) -> float:
     """Share of the credited deposit that turned into money: used for energy, refunded, or (for the balance still
     open at the end of the sample) assumed worth what the refund cap pays per PLN of deposit: the cap share of the
-    export value without the correction factor, 0.30 / 1.23 = 0.24 (review of 2026-12-11, Q33; was 0.30). Used as
+    export value without the correction factor, 0.30 / 1.23 = 0.24, or 0.30 when the refund base includes the factor
+    (review of 2026-12-11, Q33; second review, point 17). Used as
     the marginal value of one PLN of deposit inside the optimiser (``demo`` only); approximate, because the refund
     cap applies per month of export."""
     credited = float(bill["deposit_credit"].sum())
     if credited <= 0:
         return 1.0
     open_balance = float(bill["deposit_balance"].iloc[-1])
-    realised = float(bill["deposit_used"].sum() + bill["refund"].sum()) + rules.refund_cap_share / rules.correction_factor * open_balance
+    capped = rules.refund_cap_share * (1.0 if rules.refund_base_includes_factor else 1.0 / rules.correction_factor)
+    realised = float(bill["deposit_used"].sum() + bill["refund"].sum()) + capped * open_balance
     return float(min(max(realised / credited, 0.0), 1.0))

@@ -1,8 +1,7 @@
 """Public data, downloaded at run time and cached per day.
 
 PSE API v2 (https://api.raporty.pse.pl/api):
-- ``rce-pln``: RCE in PLN/MWh, one record per 15 minutes, ``dtime`` marks the END of the period;
-- ``his-wlk-cal``: fundamental data of the power system (``pv``, ``wi`` = wind), filtered by ``doba``.
+- ``rce-pln``: RCE in PLN/MWh, one record per 15 minutes, ``dtime`` marks the END of the period.
 No licence is stated for these data: they are not redistributed with the repository (PLAN.md, "Data").
 
 Open-Meteo archive API: historical weather under CC BY 4.0, used for PV and temperature inputs.
@@ -62,6 +61,8 @@ def _pse_day(report: str, select: str, date_field: str, day: dt.date, cache: Pat
         return pd.read_csv(path)
     params = {"$select": select, "$filter": f"{date_field} eq '{day.isoformat()}'"}
     frame = pd.DataFrame(_get_all(f"{PSE_API}/{report}", params))
+    if frame.empty:  # not cached, so a day not yet published is fetched again (second review, point 11)
+        return frame
     frame["retrieved_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     path.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(path, index=False)
@@ -73,7 +74,8 @@ def parse_rce(raw: pd.DataFrame) -> pd.Series:
 
     Rows are placed by their order within each ``business_date``: the k-th quarter-hour of a day starts k x 15
     minutes after local midnight in absolute time. That avoids PSE's local labels, which repeat on the autumn change
-    ("02a:15") and skip on the spring change. A day may not hold more rows than it has quarter-hours (92, 96 or 100).
+    ("02a:15") and skip on the spring change. A day must hold exactly as many rows as it has quarter-hours (92, 96
+    or 100; second review, point 11).
     """
     if raw.empty:
         return pd.Series(dtype=float, name="rce")
@@ -82,7 +84,7 @@ def parse_rce(raw: pd.DataFrame) -> pd.Series:
         midnight = pd.Timestamp(day).tz_localize(TZ)
         quarters = int(((pd.Timestamp(day) + pd.Timedelta(days=1)).tz_localize(TZ) - midnight)
                        / pd.Timedelta(minutes=15))
-        if len(g) > quarters:
+        if len(g) != quarters:
             raise ValueError(f"{day}: {len(g)} RCE rows for {quarters} quarter-hours")
         idx = (midnight.tz_convert("UTC") + pd.to_timedelta(np.arange(len(g)) * 15, unit="min")).tz_convert(TZ)
         if "dtime" in g:
@@ -110,17 +112,6 @@ def rce(start: str, end: str, cache: Path = CACHE) -> pd.Series:
     frames = [_pse_day("rce-pln", "dtime,period,rce_pln,business_date", "business_date", d, cache)
               for d in _days(start, end)]
     return parse_rce(pd.concat(frames, ignore_index=True))
-
-
-def kse_fundamentals(start: str, end: str, cache: Path = CACHE) -> pd.DataFrame:
-    """National PV and wind output (MW) per period."""
-    frames = [_pse_day("his-wlk-cal", "dtime,period,pv,wi", "doba", d, cache) for d in _days(start, end)]
-    raw = pd.concat(frames, ignore_index=True)
-    end_t = pd.to_datetime(raw["dtime"])
-    idx = pd.DatetimeIndex((end_t - pd.Timedelta(minutes=15)).dt.tz_localize(TZ, ambiguous="infer",
-                                                                              nonexistent="shift_forward"))
-    return pd.DataFrame({"pv_mw": raw["pv"].astype(float).to_numpy(), "wind_mw": raw["wi"].astype(float).to_numpy()},
-                        index=idx).sort_index()
 
 
 def weather_archive(lat: float, lon: float, start: str, end: str,

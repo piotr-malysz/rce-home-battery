@@ -21,7 +21,7 @@ home storage in the field ([results/fieldcheck/summary.md](results/fieldcheck/su
 | `evaluate.py` | backtest stage 1: C0, C1 and C* on quarter-hour RCE 2025-10 to 2026-11, steady-state net-billing bill, deposit valued by month, ageing under nine model-scenario combinations, NPV with and without PME2; later stages, weekly block bootstrap; capacity sweep with four valuations of fade (H3) | parts (inputs, deposit, subsidy); full run from the CLI |
 | `fieldcheck.py` | C1 on 74 HTW households with PVGIS PV, aged over 10 years, compared with field data | yes (synthetic); full run needs the HTW zip |
 | `economics.py` | NPV with replacement at a state-of-health threshold | yes |
-| `data.py` | PSE API v2 (`rce-pln`, `his-wlk-cal`), Open-Meteo archive, PVGIS hourly PV, HTW Berlin load profiles; cached | parsing only, no live calls in tests |
+| `data.py` | PSE API v2 (`rce-pln`), Open-Meteo archive, PVGIS hourly PV, HTW Berlin load profiles; cached | parsing only, no live calls in tests |
 
 ## Field check of the evaluation model, in short
 

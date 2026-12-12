@@ -5,6 +5,7 @@ import pandas as pd
 
 from rcebattery.controllers import Battery, Site, greedy
 from rcebattery.data import htw_households, pvgis_hourly, to_steps
+from rcebattery.evaluate import pme2_eligible
 
 load = htw_households(Path("data/htw/csv_1min.zip"), cache=Path("data"))
 pv = to_steps(pvgis_hourly(52.23, 21.01, 2010, cache=Path("data")), load.index)
@@ -15,7 +16,8 @@ for col in load.columns:
     for cap in (kwp, 10.0):
         f = greedy(df, Battery(capacity_kwh=cap, power_kw=0.5 * cap, soc_initial=0.05), Site(export_cap_kw=kwp))
         rows.append({"h": col, "sizing": "1 kWh per kWp" if cap == kwp else "10 kWh (PME2 floor)", "cap": cap,
-                     "delivered_kwh": (f["dis_load"] + f["dis_exp"]).sum()})
+                     "kwp": kwp, "delivered_kwh": (f["dis_load"] + f["dis_exp"]).sum(),
+                     "pme2": pme2_eligible(cap, kwp)})  # second review, point 18: only where PME2 applies
 d = pd.DataFrame(rows)
 d["kwh_per_kwh_cap"] = d["delivered_kwh"] / d["cap"]
 print(d.groupby("sizing")[["cap", "delivered_kwh", "kwh_per_kwh_cap"]].median().round(1).to_string())
@@ -27,13 +29,15 @@ def lcos(capex_per_kwh, kwh_per_kwh_cap_y1, years, fade_pp, r=0.05, subsidy=True
 
 print("\nLCOS, PLN per kWh delivered (capital only; add charging opportunity cost ~0.1-0.3)")
 out = []
+print("\nShare of households eligible for PME2 per sizing:", d.groupby("sizing")["pme2"].mean().round(2).to_dict())
 for sizing, g in d.groupby("sizing"):
-    y1 = g["kwh_per_kwh_cap"].median()
     for capex in (1500, 2000, 2500, 3000):
         for years in (10, 15):
-            for fade in (1.0, 2.5):
+            for fade in (1.0, 2.5):  # per household, then the median; the subsidy only where the household is eligible
+                sub = [lcos(capex, y, years, fade, subsidy=e) for y, e in zip(g["kwh_per_kwh_cap"], g["pme2"])]
+                raw = [lcos(capex, y, years, fade, subsidy=False) for y in g["kwh_per_kwh_cap"]]
                 out.append({"sizing": sizing, "capex PLN/kWh": capex, "years": years, "fade pp/yr": fade,
-                            "LCOS subsidised": lcos(capex, y1, years, fade), "LCOS no subsidy": lcos(capex, y1, years, fade, subsidy=False)})
+                            "LCOS subsidised": pd.Series(sub).median(), "LCOS no subsidy": pd.Series(raw).median()})
 o = pd.DataFrame(out)
 print(o.pivot_table(index=["sizing", "capex PLN/kWh"], columns=["years", "fade pp/yr"], values="LCOS subsidised").round(2).to_string())
 print(o.pivot_table(index=["sizing", "capex PLN/kWh"], columns=["years", "fade pp/yr"], values="LCOS no subsidy").round(2).to_string())

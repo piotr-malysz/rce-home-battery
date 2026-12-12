@@ -24,7 +24,7 @@ import pandas as pd
 from . import STEP_HOURS
 from .ageing import ageing_summary
 from .controllers import Battery, Site, greedy, grid_flows, linear_cost, no_battery, perfect_foresight
-from .tariffs import ImportTariff, NetBillingRules, deposit_shadow_price, settle
+from .tariffs import ImportTariff, NetBillingRules, deposit_shadow_price, hourly_export_price, settle
 
 
 def synthetic(days: int = 14, pv_kwp: float = 8.0, start: str = "2026-06-01") -> pd.DataFrame:
@@ -44,16 +44,17 @@ def demo(capacity_kwh: float, wear_pln_per_kwh: float) -> pd.DataFrame:
     site = Site(export_cap_kw=8.0)
     battery = Battery(capacity_kwh=capacity_kwh, power_kw=min(5.0, 2.2 * site.export_cap_kw))
     imp_p = tariff.marginal_price(df.index)
-    full_value = np.maximum(df["rce"], 0.0) * rules.correction_factor
+    full_value = hourly_export_price(df["rce"]) * rules.correction_factor  # hourly balancing
     # The deposit only pays for energy, and what is not used within 12 months is refunded at most in part, so a
     # PLN of deposit can be worth less than a PLN. Iterate the LP on the deposit's realised value.
     shadow = 1.0
     for _ in range(5):
-        star = perfect_foresight(df, battery, site, imp_p, shadow * full_value, wear_cost_per_kwh=wear_pln_per_kwh)
-        new = deposit_shadow_price(settle(grid_flows(star), df["rce"], tariff, rules), rules)
-        if abs(new - shadow) < 0.01:
+        used = shadow  # the value the plan below is made with (second review, point 17)
+        star = perfect_foresight(df, battery, site, imp_p, used * full_value, wear_cost_per_kwh=wear_pln_per_kwh)
+        shadow = deposit_shadow_price(settle(grid_flows(star), df["rce"], tariff, rules), rules)
+        if abs(shadow - used) < 0.01:
             break
-        shadow = new
+    shadow = used
     exp_p = shadow * full_value
     runs = {
         "C0 no battery": no_battery(df, site),
@@ -193,7 +194,6 @@ def main(argv: list[str] | None = None) -> None:
         evaluate.build_dev_inputs(args.htw_zip)
         print(f"wrote {evaluate.DEV_INPUTS}")
     elif args.cmd == "operators":
-        import pandas as pd
 
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
@@ -220,7 +220,6 @@ def main(argv: list[str] | None = None) -> None:
             evaluate.write_operators(ops, lay, base, args.out)
             print((args.out / "summary.md").read_text())
     elif args.cmd == "residual":
-        import pandas as pd
 
         from . import evaluate
 
@@ -240,7 +239,6 @@ def main(argv: list[str] | None = None) -> None:
         evaluate.write_residual(h3, tres, low, sample, args.out)
         print((args.out / "summary.md").read_text())
     elif args.cmd == "c1d":
-        import pandas as pd
 
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
@@ -272,7 +270,6 @@ def main(argv: list[str] | None = None) -> None:
             evaluate.write_c1d(h3, tres, low, sample, args.out)
             print((args.out / "summary.md").read_text())
     elif args.cmd == "costs":
-        import pandas as pd
 
         from . import evaluate
 
@@ -286,7 +283,6 @@ def main(argv: list[str] | None = None) -> None:
         evaluate.write_costs(h3, tres, low, args.out)
         print((args.out / "summary.md").read_text())
     elif args.cmd == "tariffs":
-        import pandas as pd
 
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
@@ -309,7 +305,6 @@ def main(argv: list[str] | None = None) -> None:
             evaluate.write_tariffs(res, args.out)
             print((args.out / "summary.md").read_text())
     elif args.cmd == "spread":
-        import pandas as pd
 
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
@@ -331,7 +326,6 @@ def main(argv: list[str] | None = None) -> None:
             evaluate.write_spread(res, args.out)
             print((args.out / "summary.md").read_text())
     elif args.cmd == "h3":
-        import pandas as pd
 
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
@@ -358,8 +352,6 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "c5":
         import json
 
-        import pandas as pd
-
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
         from .mpc import PvForecaster, previous_runs
@@ -378,8 +370,6 @@ def main(argv: list[str] | None = None) -> None:
         print((args.out / "summary.md").read_text())
     elif args.cmd == "c4":
         import json
-
-        import pandas as pd
 
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
@@ -404,8 +394,6 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "c3b":
         import json
 
-        import pandas as pd
-
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
         from .mpc import PvForecaster, previous_runs
@@ -427,7 +415,6 @@ def main(argv: list[str] | None = None) -> None:
         (args.out / "summary.md").write_text(evaluate.summary_c3b(res, stage1, stage2))
         print((args.out / "summary.md").read_text())
     elif args.cmd == "backtest2":
-        import pandas as pd
 
         from . import evaluate
         from .data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce

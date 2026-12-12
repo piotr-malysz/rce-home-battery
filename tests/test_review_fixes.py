@@ -91,7 +91,26 @@ def test_cstar_keeps_the_cheapest_of_its_passes(monkeypatch):
     lams = iter([pd.Series(0.24, index=range(1, 13)), pd.Series(1.0, index=range(1, 13))] * 3)
     plans = iter(range(10))
     monkeypatch.setattr(ev, "perfect_foresight", lambda *a, **k: next(plans))
-    monkeypatch.setattr(ev, "execute", lambda *a, **k: None)
+    monkeypatch.setattr(ev, "execute", lambda *a, **k: pd.DataFrame({"soc": 0.5}, index=idx))
     monkeypatch.setattr(ev, "_score", lambda *a, **k: {"cost_pln": next(costs), "_lambda_by_month": next(lams)})
-    plan, lam = ev.cstar_plan(d, None, None, None, pd.Series(1.0, index=range(1, 13)), None, NetBillingRules(), 0.1)
+    monkeypatch.setattr(ev, "_ageing", lambda *a, **k: [{"fade_pp_per_year": 0.0}])
+    bat = ev.Battery(capacity_kwh=10.0, power_kw=5.0)
+    plan, lam = ev.cstar_plan(d, bat, None, None, pd.Series(1.0, index=range(1, 13)), None, NetBillingRules(), 0.1)
     assert plan == 0 and float(lam.iloc[0]) == 1.0
+
+
+def test_cstar_chooses_by_bill_plus_ageing(monkeypatch):
+    """Second review, point 6: a pass with a lower bill but more ageing loses to one with the lower total."""
+    idx = pd.date_range("2025-12-01", periods=4, freq="15min", tz="Europe/Warsaw")
+    d = pd.DataFrame({"pv_kwh": 0.0, "load_kwh": 0.0, "rce": 0.5}, index=idx)
+    costs = iter([200.0, 210.0, 200.0, 210.0, 200.0])
+    fades = iter([2.0, 1.0, 2.0, 1.0, 2.0])  # pp/yr: 10 kWh x replacement cost x 1 pp / 20 pp is far above 10 PLN
+    lams = iter([pd.Series(0.24, index=range(1, 13)), pd.Series(1.0, index=range(1, 13))] * 3)
+    plans = iter(range(10))
+    monkeypatch.setattr(ev, "perfect_foresight", lambda *a, **k: next(plans))
+    monkeypatch.setattr(ev, "execute", lambda *a, **k: pd.DataFrame({"soc": 0.5}, index=idx))
+    monkeypatch.setattr(ev, "_score", lambda *a, **k: {"cost_pln": next(costs), "_lambda_by_month": next(lams)})
+    monkeypatch.setattr(ev, "_ageing", lambda *a, **k: [{"fade_pp_per_year": next(fades)}])
+    bat = ev.Battery(capacity_kwh=10.0, power_kw=5.0)
+    plan, _ = ev.cstar_plan(d, bat, None, None, pd.Series(1.0, index=range(1, 13)), None, NetBillingRules(), 0.1)
+    assert plan == 1

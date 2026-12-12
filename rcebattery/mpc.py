@@ -32,6 +32,7 @@ from scipy import sparse
 from . import STEP_HOURS
 from .controllers import FLOW_COLUMNS, Battery, Site, _check_inputs, _lp_window, solve_lp
 from .data import hold_steps, hour_mean_temperature, pv_from_weather
+from .tariffs import hourly_export_price
 
 TZ = "Europe/Warsaw"
 LEADS = (1, 2, 3)
@@ -233,10 +234,14 @@ class DynamicImport:
 
 
 NOWCAST_STEPS = 8  # two hours of measured PV
-# Second review (2026-12-12), point 5: the reserve held back for planned battery exports counts every export to the end
-# of the horizon, including energy the plan only charges later. True counts the exports before the next planned
-# charge. False reproduces the results of 2026-12-12.
-RESERVE_UNTIL_CHARGE = False
+# Second review (2026-12-12), point 5: the reserve held back for planned battery exports counted every export to the
+# end of the horizon, including energy the plan only charges later. True counts the exports before the next planned
+# charge (second corrections, design 4). False reproduces the round-1 results of 2026-12-12.
+RESERVE_UNTIL_CHARGE = True
+# Second corrections, design 3: under hourly balancing a kWh exported in any quarter of a net-export hour is worth the
+# hour's mean of max(RCE, 0); the plan's export value and the rule "charge from PV when export earns nothing" use it.
+# False uses each quarter's own max(RCE, 0) (round 1).
+HOURLY_EXPORT_PRICE = True
 NOWCAST_FADE_STEPS = 16  # the correction fades out over four hours
 
 
@@ -268,6 +273,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
     RCE <= 0, so charging follows the plan (or a SoC behind it)."""
     _check_inputs(df)
     pv, load, rce = (df[c].to_numpy(float) for c in ("pv_kwh", "load_kwh", "rce"))
+    rce_exp = (hourly_export_price(df["rce"]).to_numpy(float) if HOURLY_EXPORT_PRICE else np.maximum(rce, 0.0))
     n = len(df)
     day, slot, hour = _local_days(df.index)
     month = df.index.tz_convert(TZ).month.to_numpy()
@@ -281,6 +287,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
     load_q = {q: load_quantile_profiles(load, day, slot, q) for q in needed}
     main = int(np.argmax([w for w, _, _ in scenarios])) if scenarios else 0
     prices_by_day = _day_matrix(rce, day, slot)
+    export_by_day = _day_matrix(rce_exp, day, slot)
     day_end = np.zeros(day.max() + 1, dtype=int)
     day_end[day] = np.arange(n)
     p_step, cap_step = battery.power_kw * STEP_HOURS, site.export_cap_kw * STEP_HOURS
@@ -302,12 +309,14 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
                 fade = np.clip(1.0 - np.arange(len(steps)) / NOWCAST_FADE_STEPS, 0.0, 1.0)
                 pv_f = pv_f * (1.0 + (ratio - 1.0) * fade)
         load_f = profiles[d0, slot[steps]]
-        price = rce[steps].copy()
+        price, price_exp = rce[steps].copy(), rce_exp[steps].copy()
         unknown = day[steps] > last_known_day
         if unknown.any():
             guess = prices_by_day[d0, slot[steps][unknown]]
             price[unknown] = np.where(np.isnan(guess), np.nanmean(prices_by_day[d0]), guess)
-        export_value = lam[month[steps] - 1] * correction_factor * np.maximum(price, 0.0)
+            guess = export_by_day[d0, slot[steps][unknown]]
+            price_exp[unknown] = np.where(np.isnan(guess), np.nanmean(export_by_day[d0]), guess)
+        export_value = lam[month[steps] - 1] * correction_factor * price_exp
         imp_plan = import_price[steps] if import_from_price is None else import_from_price(price, steps)
         if isinstance(export_floor, str):  # "import": the step's import price (review of 2026-12-11, Q6: the wear of
             floor = imp_plan  # discharging is paid whether the kWh goes to the grid now or to the house later)
@@ -339,7 +348,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             p = plan[j]
             pv_load = min(pv[t], load[t])
             s, d = pv[t] - pv_load, load[t] - pv_load
-            charge_ok = p[PV_CH] > 1e-6 or (charge_free and rce[t] <= 0.0) or p[SOC] > e + 1e-6
+            charge_ok = p[PV_CH] > 1e-6 or (charge_free and rce_exp[t] <= 0.0) or p[SOC] > e + 1e-6
             ch = min(s, p_step, max(battery.e_max - e, 0.0) / device.eta_charge) if charge_ok else 0.0
             e += ch * device.eta_charge
             grid_ch = 0.0

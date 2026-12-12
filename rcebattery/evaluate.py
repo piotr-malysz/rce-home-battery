@@ -51,7 +51,7 @@ from .controllers import Battery, Site, greedy, grid_flows, no_battery, perfect_
 from .data import map_profiles
 from .economics import Investment, npv
 from .plant import DEVICES, execute
-from .tariffs import ImportTariff, NetBillingRules, marginal_deposit_value, settle
+from .tariffs import ImportTariff, NetBillingRules, balance_hourly, hourly_export_price, marginal_deposit_value, settle
 
 PERIOD = ("2025-10-01", "2026-11-30")
 REPORT = ("2025-12-01", "2026-11-30")
@@ -133,8 +133,9 @@ def make_battery(capacity_kwh: float, power_kw: float, pv_kwp: float, cfg: "Conf
 def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules: NetBillingRules,
                  years: int = 3) -> dict:
     """Yearly bill in steady state: the meter flows and prices of one year repeated ``years`` times; the last year's
-    cash (refunds included) is the cost. Also the marginal deposit value by calendar month, from the second-to-last
-    year's lots, which have all expired by then."""
+    cash (refunds included) is the cost. Also the marginal deposit value by calendar month, from the last 12 lots
+    that expired inside the bill (with the deposit assigned in the next month, the second year's last lot expires
+    only after the third year)."""
     parts, prices = [], []
     for k in range(years):  # by calendar years, in UTC (review of 2026-12-11, Q32: 730 days put 2028 a day early)
         parts.append(grid.set_axis(_add_years(grid.index, k)))
@@ -148,7 +149,8 @@ def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules
             fixed_monthly=tariff.fixed_monthly)
     bill = settle(flows, pd.concat(prices), tariff, rules)
     last = bill.iloc[-12:]
-    lots = bill.attrs["lots"].iloc[-24:-12]
+    lots = bill.attrs["lots"]
+    lots = lots[~lots["open"].astype(bool)].iloc[-12:]
     lam_m = marginal_deposit_value(bill, rules).loc[lots.index]
     credited = float(last["deposit_credit"].sum())
     return {"cost_pln": float(last["cash_paid"].sum()), "refund_pln": float(last["refund"].sum()),
@@ -171,6 +173,8 @@ def _score(df: pd.DataFrame, flows: pd.DataFrame, tariff: ImportTariff, rules: N
     win = _window(df.index, report)
     g = grid_flows(flows).loc[win]
     ss = steady_state(g, df.loc[win, "rce"], tariff, rules)
+    if rules.netting == "hour":  # report the quantities settled (second corrections, design 1)
+        g = balance_hourly(g)
     return {**{k: v for k, v in ss.items() if k != "lambda_by_month"}, "_lambda_by_month": ss["lambda_by_month"],
             "import_kwh": float(g["import_kwh"].sum()), "export_kwh": float(g["export_kwh"].sum()),
             "battery_export_kwh": float(flows.loc[win, "dis_exp"].sum()),
@@ -222,20 +226,30 @@ CSTAR_PASSES = 5
 
 def cstar_plan(d: pd.DataFrame, battery: Battery, site: Site, imp_s: pd.Series, lam0: pd.Series,
                tariff: ImportTariff, rules: NetBillingRules, wear: float, battery_export: bool = True,
-               passes: int = CSTAR_PASSES) -> tuple[pd.DataFrame, pd.Series]:
-    """The perfect-foresight plan with exports valued at lambda_m x max(RCE, 0) x 1.23, lambda_m re-read from each
-    plan's own steady-state ledger. The iteration can cycle between plans, so up to ``passes`` plans are made
-    (stopping when a deposit-value set repeats) and the one with the lowest scored cost on the median device is kept.
-    Returns that plan and the deposit values it was made with."""
-    full_value = np.maximum(d["rce"], 0.0) * rules.correction_factor
+               passes: int = CSTAR_PASSES, cfg: "Config | None" = None) -> tuple[pd.DataFrame, pd.Series]:
+    """The perfect-foresight plan with exports valued at lambda_m x 1.23 x the hour's mean of max(RCE, 0) (hourly
+    balancing), lambda_m re-read from each plan's own steady-state ledger. The iteration can cycle between plans, so
+    up to ``passes`` plans are made (stopping when a deposit-value set repeats) and the one with the lowest bill plus
+    headline ageing cost on the median device is kept (second review, point 6: was the bill alone). Returns that plan
+    and the deposit values it was made with."""
+    cfg = cfg or Config()
+    full_value = (hourly_export_price(d["rce"]) if rules.netting == "hour" else np.maximum(d["rce"], 0.0)) \
+        * rules.correction_factor
     month_of = d.index.month
+    win = _window(d.index)
+    first = int(np.argmax(win))
+    cap = battery.capacity_kwh
     lam, tried, best = lam0.fillna(1.0), [], None
     for _ in range(passes):
         price = pd.Series(lam.reindex(month_of).fillna(1.0).to_numpy(), index=d.index) * full_value
         plan = perfect_foresight(d, battery, site, imp_s, price, wear_cost_per_kwh=wear, battery_export=battery_export)
-        sc = _score(d, execute(d, plan, battery, site, DEVICES[EVAL_DEVICE]), tariff, rules)
-        if best is None or sc["cost_pln"] < best[0] - 1e-9:
-            best = (sc["cost_pln"], plan, lam)
+        flows = execute(d, plan, battery, site, DEVICES[EVAL_DEVICE])
+        sc = _score(d, flows, tariff, rules)
+        soc0 = float(flows["soc"].iloc[first - 1]) / cap if first > 0 else cfg.soc_min
+        fade = _ageing(flows, win, cap, soc0, [HEADLINE])[0]["fade_pp_per_year"]
+        total = sc["cost_pln"] + cap * cfg.replacement_cost_per_kwh * fade / 100.0 / cfg.end_of_life_fade
+        if best is None or total < best[0] - 1e-9:
+            best = (total, plan, lam)
         tried.append(lam)
         lam = sc["_lambda_by_month"].fillna(1.0)
         if any(np.allclose(lam.to_numpy(), x.reindex(lam.index).fillna(1.0).to_numpy()) for x in tried):
@@ -302,7 +316,7 @@ def run_household(name: str, df: pd.DataFrame, cfg: Config = Config()) -> tuple[
                 lam_c1 = lam
         for label, wear in (("Cstar_0", 0.0), ("Cstar_head", cfg.wear_cost(HEADLINE)),
                             ("Cstar_high", cfg.wear_cost(HIGH))):
-            plan, plan_lam = cstar_plan(d, battery, site, imp_p, lam_c1, tariff, rules, wear)
+            plan, plan_lam = cstar_plan(d, battery, site, imp_p, lam_c1, tariff, rules, wear, cfg=cfg)
             for dev_name, dev in DEVICES.items():
                 add(label, dev_name, execute(d, plan, battery, site, dev),
                     {"wear_cost": wear, "months_export_capped": int((plan_lam < 1).sum())})
@@ -566,7 +580,7 @@ def run_household_stage2(name: str, df: pd.DataFrame, pv_forecast, cfg: Config =
         add("C0", "-", no_battery(d, site))
         add("C1", EVAL_DEVICE, greedy(d, battery, site, DEVICES[EVAL_DEVICE]))
         lam_m = causal_lambda(name, kwp, battery)
-        value = lam_m.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1] * 1.23 * np.maximum(d["rce"], 0.0)
+        value = lam_m.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1] * 1.23 * hourly_export_price(d["rce"])
         for dev_name, dev in DEVICES.items():
             add("C2", dev_name, c2_rule(d, battery, site, dev, value.to_numpy(), threshold),
                 {"threshold": threshold})
@@ -735,7 +749,7 @@ def run_household_c3b(name: str, df: pd.DataFrame, pv_forecast, options: dict, d
             lam_m = sc.pop("_lambda_by_month")
             runs.append({**base, "controller": label, "device": EVAL_DEVICE if label != "C0" else "-", **sc})
             if label == "C3b":
-                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh
+                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh if first > 0 else cfg.soc_min
                 ageing.extend({**base, "controller": label, "device": EVAL_DEVICE, **r}
                               for r in _ageing(flows, win, battery.capacity_kwh, soc0, ALL_COMBOS))
             return lam_m.fillna(1.0)
@@ -827,10 +841,10 @@ def _weekly_value(d: pd.DataFrame, flows: pd.DataFrame, lam_by_month: pd.Series,
                   win: np.ndarray) -> np.ndarray:
     """Linearised bill value per week of the report window: exports at the month's marginal deposit value, imports at
     the import price (PLN, higher is better). Weeks are 7-day blocks from the window's first day."""
-    g = grid_flows(flows)
+    g = balance_hourly(grid_flows(flows))  # hourly balancing (second corrections, design 3)
     month = d.index.tz_convert(TZ).month.to_numpy()
     lam = lam_by_month.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1]
-    v = (g["export_kwh"].to_numpy() * lam * 1.23 * np.maximum(d["rce"].to_numpy(), 0.0)
+    v = (g["export_kwh"].to_numpy() * lam * 1.23 * hourly_export_price(d["rce"]).to_numpy()
          - g["import_kwh"].to_numpy() * import_price)[win]
     week = np.arange(v.size) // (7 * 96)
     return np.bincount(week, weights=v)
@@ -865,7 +879,7 @@ def run_household_c4(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
             weekly.append({**base, "controller": label,
                            "weeks": _weekly_value(d, flows, lam_m, imp_p, win).round(4).tolist()})
             if label != "C0":
-                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh
+                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh if first > 0 else cfg.soc_min
                 combos = ALL_COMBOS if label in ("C3b", "C4") else NAUMANN_COMBOS
                 ageing.extend({**base, "controller": label, "device": EVAL_DEVICE, **r}
                               for r in _ageing(flows, win, battery.capacity_kwh, soc0, combos))
@@ -1054,7 +1068,7 @@ def run_household_c5(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
             weekly.append({**base, "controller": label,
                            "weeks": _weekly_value(d, flows, lam_m, imp_p, win).round(4).tolist()})
             if label != "C0":
-                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh
+                soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh if first > 0 else cfg.soc_min
                 ageing.extend({**base, "controller": label, "device": EVAL_DEVICE, **r}
                               for r in _ageing(flows, win, battery.capacity_kwh, soc0, ALL_COMBOS))
             return lam_m.fillna(1.0)
@@ -1583,7 +1597,7 @@ def run_household_h3(name: str, df: pd.DataFrame, pv_forecast, controller: str, 
             for label, sc in scores.items():
                 runs.append({**base, "controller": label, "capacity_kwh": cap, **sc,
                              "saving_pln": c0["cost_pln"] - sc["cost_pln"]})
-            soc0 = float(flows[controller]["soc"].iloc[first - 1]) / cap
+            soc0 = float(flows[controller]["soc"].iloc[first - 1]) / cap if first > 0 else cfg.soc_min
             paths.extend({**base, "controller": controller, "capacity_kwh": cap, **r}
                          for r in _fade_paths(flows[controller], win, cap, soc0, combos))
     return runs, paths
@@ -1594,6 +1608,32 @@ def _job_h3(args):
     return name, controller, run_household_h3(args[0], args[1], args[3], controller, args[4])
 
 
+def code_fingerprint() -> str:
+    """SHA-256 (first 16 hex digits) of the package's source files: any change to the code changes it."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for f in sorted(Path(__file__).parent.glob("*.py")):
+        h.update(f.name.encode())
+        h.update(f.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def _open_cache(cache: Path) -> None:
+    """Second review, point 4: a sweep cache records the code that wrote it, and runs written by other code are
+    refused rather than mixed in."""
+    cache.mkdir(parents=True, exist_ok=True)
+    tag, fp = cache / "FINGERPRINT", code_fingerprint()
+    if tag.exists():
+        old = tag.read_text().strip()
+        if old != fp:
+            raise RuntimeError(f"{cache} was written by other code ({old}, now {fp}): move it aside")
+    elif any(cache.glob("*.pkl")):
+        raise RuntimeError(f"{cache} holds runs without a code fingerprint: move it aside")
+    else:
+        tag.write_text(fp + "\n")
+
+
 def run_h3(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[str, str]], cache: Path,
            cfg: Config = Config(), workers: int = 2) -> dict:
     """Run (household, controller) jobs not yet in ``cache`` (one pickle each, so an interrupted sweep resumes), then
@@ -1602,7 +1642,7 @@ def run_h3(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[str, s
     import sys
     from concurrent.futures import as_completed
 
-    cache.mkdir(parents=True, exist_ok=True)
+    _open_cache(cache)
 
     def path_of(name, ctrl):
         return cache / f"{name}_{ctrl}.pkl"
@@ -1707,9 +1747,12 @@ class NpvTable:
     def optimum(self, price: float, pme2: bool = False) -> pd.DataFrame:
         """K* per group: the capacity with the highest NPV, ties to the smaller (0 kWh when nothing pays)."""
         v = self.npv(price, pme2)
-        best = v.argmax(axis=1)  # first maximum: capacities ascend, so ties go to the smaller
-        return self.index.assign(price=price, pme2=pme2, k_opt=self.caps[best],
-                                 npv_opt=v[np.arange(len(best)), best])
+        missing = np.isnan(v)  # second review, point 13: a capacity without a run is skipped, not chosen
+        best = np.where(missing, -np.inf, v).argmax(axis=1)  # first maximum: capacities ascend, ties to the smaller
+        none = missing.all(axis=1)
+        return self.index.assign(price=price, pme2=pme2,
+                                 k_opt=np.where(none, np.nan, self.caps[best].astype(float)),
+                                 npv_opt=np.where(none, np.nan, v[np.arange(len(best)), best]))
 
     def break_even(self, pme2: bool = False, step: float = 10.0, top: float = 4000.0) -> pd.DataFrame:
         """The highest price on a ``step`` grid at which some capacity has positive NPV (0 if none). NPV falls with
@@ -1916,7 +1959,7 @@ def run_household_spread(name: str, df: pd.DataFrame, pv_forecast, factor: float
                     scores[label].pop("_lambda_by_month")
                 runs.append({**base, "controller": label, "capacity_kwh": cap, **scores[label],
                              "saving_pln": c0["cost_pln"] - scores[label]["cost_pln"]})
-                soc0 = float(flows[label]["soc"].iloc[first - 1]) / cap
+                soc0 = float(flows[label]["soc"].iloc[first - 1]) / cap if first > 0 else cfg.soc_min
                 paths.extend({**base, "controller": label, "capacity_kwh": cap, **r}
                              for r in _fade_paths(flows[label], win, cap, soc0, NAUMANN_COMBOS))
     return runs, paths
@@ -1933,7 +1976,7 @@ def run_spread(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[st
     import sys
     from concurrent.futures import as_completed
 
-    cache.mkdir(parents=True, exist_ok=True)
+    _open_cache(cache)
 
     def path_of(name, factor):
         return cache / f"{name}_{factor:.2f}.pkl"
@@ -2137,7 +2180,7 @@ def run_household_tariff(name: str, df: pd.DataFrame, pv_forecast, tariff_name: 
             runs.append({**base, "controller": label, "capacity_kwh": cfg.battery_kwh, **scores[label],
                          "saving_pln": c0["cost_pln"] - scores[label]["cost_pln"],
                          "grid_charge_kwh": float(flows[label].loc[win, "grid_ch"].sum())})
-            soc0 = float(flows[label]["soc"].iloc[first - 1]) / cfg.battery_kwh
+            soc0 = float(flows[label]["soc"].iloc[first - 1]) / cfg.battery_kwh if first > 0 else cfg.soc_min
             paths.extend({**base, "controller": label, "capacity_kwh": cfg.battery_kwh, **r}
                          for r in _fade_paths(flows[label], win, cfg.battery_kwh, soc0, NAUMANN_COMBOS))
     return runs, paths
@@ -2161,7 +2204,7 @@ def run_tariffs(inputs: dict[str, pd.DataFrame], pv_forecast, jobs: list[tuple[s
     import sys
     from concurrent.futures import as_completed
 
-    cache.mkdir(parents=True, exist_ok=True)
+    _open_cache(cache)
 
     def path_of(name, tariff):
         return cache / f"{name}_{tariff}.pkl"
