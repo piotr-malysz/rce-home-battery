@@ -78,6 +78,7 @@ Forecasts and decisions:
 - RCE resolution: 15 minutes from 2025-10-01, hourly from 2024-07-01. How the operator nets import and export
   within the settlement period is not stated unambiguously in the sources found. Main run: netting per quarter-hour.
   Sensitivity: netting per hour with the hourly mean of quarter-hour RCE.
+  (2026-12-12: the sources found since state hourly balancing; see "Second corrections, design".)
 - Import tariffs: (a) fixed seller price, G11 distribution; (b) dynamic seller price (DAM-based), G12 or G12e
   distribution. 2026 distribution rates of the operator in question, VAT included.
 - Hardware rule from 2026-12-01: battery power up to 2.2x the PV power without summing, provided PV plus battery
@@ -367,6 +368,65 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   variants within 10 PLN/yr of the best, the one with the fewest options. The same rule picks the deposit learning
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
+
+## Second corrections, design (fixed 2026-12-12, 06:55, before any rerun)
+
+Decision of 2026-12-12, 06:45: correct the second review's points, search the sources again with both reviews in
+mind, and rerun every result. The source search found two settlement rules modelled wrongly (section "Rules
+modelled" above); they are corrected together with the review's points, and each result is scored once with the new
+code. The round-1 results stay in git (commit e6fc0c6) and are set against the new ones in
+`results/review/before_after.md`. The hypotheses keep their registered wording. Sources:
+`results/review/sources_round2.md`.
+
+Settlement (source search):
+1. **Hourly balancing.** The seller balances import and export over each clock hour, on all phases ("sumaryczne
+   bilansowanie"; Eb(t) per hour in the net-billing annexes of Enea and PGE Energetyka Kolejowa; Tauron and PGE
+   customer pages), and the 15-minute RCE of 2025-10-01 did not change that. The hour's net export is split equally
+   over its four quarter-hours and each part valued at that quarter's max(RCE, 0), as the ministry answered
+   (Globenergia): net export x the hour's mean of max(RCE, 0). Net import is priced the same way (constant within the
+   hour on G11 and G12; the hourly mean on the dynamic tariff, as modelled). Was: netting per quarter-hour, the main
+   run registered when the sources were unclear. `NetBillingRules.netting = "hour"`; "step" reproduces round 1.
+2. **Deposit from the next month.** A month's deposit is assigned to the account in the next calendar month and is
+   usable for 12 months from then; the unused rest is refunded, up to the cap, by the end of the 13th month after the
+   export month (Energa, PGE Energetyka Kolejowa's annex, tax interpretations quoting art. 4b-4c of the RES act).
+   Was: usable from the export month itself for 12 months. `NetBillingRules.deposit_next_month = True`. The marginal
+   deposit value by month comes from the last 12 lots that expire inside the three-year steady state (it was the
+   second year's lots; under the new timing the last of them no longer expires inside it).
+3. **Planner prices.** Under hourly balancing a kWh exported in any quarter of a net-export hour is worth the hour's
+   mean of max(RCE, 0) x 1.23 x lambda. Every planner (C2's value, C3 to C5, C*, `demo`) and the execution rule that
+   charges from PV when export earns nothing use that hourly price. The planners still model the meter per
+   quarter-hour; they do not plan for netting inside the hour. The weekly values of the H1/H2 bootstrap use
+   hourly-balanced flows.
+
+Checked and unchanged: the refund cap is 30 % of the export value without the 1.23 factor; a negative RCE counts as
+zero (art. 4b ust. 2 pkt 2), per quarter-hour; PME2 terms (at least 10 kWh and 2 kWh per kWp; 30 %, 800 PLN/kWh,
+16,000 PLN for net billing). PME2's bonus of up to 2,000 PLN for an EU-made battery or inverter is not modelled, so
+subsidised NPVs are low by up to that amount for such equipment. Dynamic offers price per quarter-hour since
+2025-10-01 and bill hourly-balanced energy, so the hourly mean stays; whether a seller passes negative prices through
+differs by offer and stays as modelled (passed through).
+
+Second review (`results/review/answers_round2.md`):
+4. **Point 5:** the MPC holds back only the battery exports planned before the plan's next charge
+   (`mpc.RESERVE_UNTIL_CHARGE = True`).
+5. **Point 6:** C* keeps the pass with the lowest bill plus headline ageing cost, the quantity scored as net value.
+6. **Point 9:** a negative monthly energy cost is credited in cash; the deposit is left untouched.
+7. **Without results:** demo's imports (1); `review_checks.py` restores the hull switch and takes its netting
+   diagnostics with net=False (2, 3); `settle` rejects NaN (10); `parse_rce` needs exactly 92, 96 or 100 rows and
+   empty PSE replies are not cached (11); every window start has a guard (12); `NpvTable.optimum` skips NaN (13);
+   the unused `kse_fundamentals` is removed (16); `deposit_shadow_price` honours the refund-base flag (17);
+   `lcos_check.py` applies PME2's eligibility (18).
+8. **Point 4:** each sweep cache directory records a fingerprint of `rcebattery/*.py`, and a sweep refuses a
+   directory written by other code. `rerun_all.sh`, started from its first step, moves all caches to
+   `data/_before_round2/`.
+
+Kept as selected, not re-selected: C3b's options, C4's quantiles, C5's calendar scale and g_ref = g(0.37), C1d's
+safety 0.8, the wear elasticities 0.51 and 0.84, the forecast availability of 7 h. They were measured under the
+round-1 rules (g_ref on C3b with the over-sized reserve); re-measuring them needs the development protocols again.
+
+Reruns: the steps of `analysis/rerun_all.sh` as in round 1 (about 18-20 h on two cores), then a decomposition on the
+five households of the review checks (`analysis/settlement_effect.py`: C0, C1, C3b and C* under the round-1
+settlement, hourly balancing only, next-month deposit only, and both), then before/after (round 1 to round 2), the
+result in PLAN.md, README, the draft and the article.
 
 ## Second review: findings (2026-12-12, 06:40, before any change)
 
