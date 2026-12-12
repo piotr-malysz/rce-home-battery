@@ -11,65 +11,65 @@ Intervals: weekly block bootstrap, 53 one-week blocks drawn within their season 
 
 | difference | median, PLN/yr | 95 % interval | households better off |
 |---|---|---|---|
-| C5 - C3b (H6) | 24 | 17 to 33 | 100% |
-| C5 - C1 | 298 | 102 to 543 | 100% |
-| C3b - C1 | 274 | 76 to 524 | 100% |
-| C1d - C1 | 184 | 167 to 213 | 100% |
+| C5 - C3b (H6) | 27 | 14 to 42 | 92% |
+| C5 - C1 | 296 | 125 to 558 | 100% |
+| C3b - C1 | 272 | 102 to 532 | 100% |
+| C1d - C1 | 181 | 159 to 204 | 100% |
 
-Share of C*'s gain over C1: C5 78%, C3b 72%, C1d 46%.
+Share of C*'s gain over C1: C5 94%, C3b 87%, C1d 46%.
 
 Behaviour (median over households; headline ageing):
 
 | controller | saving_pln | battery_export_kwh | export_kwh | import_kwh | efc_per_year | mean_soc | fade_pp_per_year | calendar_share | ageing_cost_pln | net_value_pln |
 |---|---|---|---|---|---|---|---|---|---|---|
-| C1 | 746.81 | 0.00 | 1,833.40 | 1,187.21 | 185.41 | 0.48 | 1.78 | 0.73 | 1,245.73 | -528.29 |
-| C3b | 948.97 | 1,085.90 | 2,724.64 | 2,103.13 | 178.98 | 0.36 | 1.70 | 0.68 | 1,193.37 | -240.29 |
-| C5 | 943.01 | 1,084.21 | 2,729.89 | 2,110.11 | 177.63 | 0.33 | 1.67 | 0.68 | 1,166.41 | -214.80 |
-| C1d | 832.57 | 0.00 | 1,869.88 | 1,231.72 | 179.60 | 0.40 | 1.63 | 0.71 | 1,141.78 | -315.15 |
+| C1 | 840.00 | 0.00 | 1,833.39 | 1,187.18 | 185.41 | 0.48 | 1.78 | 0.73 | 1,245.73 | -432.24 |
+| C3b | 1,022.14 | 897.44 | 2,497.38 | 1,875.10 | 192.08 | 0.31 | 1.68 | 0.67 | 1,172.84 | -168.10 |
+| C5 | 1,026.09 | 870.65 | 2,483.24 | 1,868.52 | 190.81 | 0.28 | 1.63 | 0.66 | 1,144.20 | -136.47 |
+| C1d | 911.01 | 0.00 | 1,867.90 | 1,230.29 | 179.60 | 0.40 | 1.63 | 0.71 | 1,141.78 | -245.21 |
 
 Differences by ageing model and scenario (median over households, PLN/yr):
 
 | model | scenario | C5 - C3b | C5 better off | C1d - C1 | C1d better off | C5 net value |
 |---|---|---|---|---|---|---|
-| lfp_250ah | field | 16 | 100% | 157 | 100% | -378 |
-| lfp_250ah | lab | 6 | 96% | 115 | 100% | 437 |
-| lfp_sony_murata | field | 27 | 100% | 166 | 100% | -421 |
-| lfp_sony_murata | lab | 19 | 100% | 137 | 100% | 291 |
-| naumann_lfp | field | 30 | 100% | 207 | 100% | -458 |
-| naumann_lfp | lab | 24 | 100% | 184 | 100% | -215 |
-| naumann_lfp | pack | 34 | 100% | 222 | 100% | -597 |
+| lfp_250ah | field | 24 | 92% | 136 | 100% | -317 |
+| lfp_250ah | lab | 10 | 84% | 112 | 96% | 494 |
+| lfp_sony_murata | field | 39 | 92% | 153 | 100% | -358 |
+| lfp_sony_murata | lab | 23 | 92% | 132 | 100% | 397 |
+| naumann_lfp | field | 34 | 100% | 202 | 100% | -385 |
+| naumann_lfp | lab | 27 | 92% | 181 | 100% | -136 |
+| naumann_lfp | pack | 38 | 100% | 220 | 100% | -527 |
 
 ## PV 1.5 kWp per MWh of annual load
 
 | difference | median, PLN/yr | 95 % interval | households better off |
 |---|---|---|---|
-| C5 - C3b (H6) | 23 | 15 to 31 | 100% |
-| C5 - C1 | 177 | -10 to 331 | 100% |
-| C3b - C1 | 156 | -31 to 306 | 100% |
-| C1d - C1 | 177 | 77 to 255 | 100% |
+| C5 - C3b (H6) | 31 | 18 to 42 | 100% |
+| C5 - C1 | 154 | 7 to 322 | 100% |
+| C3b - C1 | 124 | -21 to 288 | 100% |
+| C1d - C1 | 159 | 65 to 205 | 100% |
 
-Share of C*'s gain over C1: C5 66%, C3b 55%, C1d 69%.
+Share of C*'s gain over C1: C5 78%, C3b 70%, C1d 58%.
 
 Behaviour (median over households; headline ageing):
 
 | controller | saving_pln | battery_export_kwh | export_kwh | import_kwh | efc_per_year | mean_soc | fade_pp_per_year | calendar_share | ageing_cost_pln | net_value_pln |
 |---|---|---|---|---|---|---|---|---|---|---|
-| C1 | 743.29 | 0.00 | 4,201.67 | 927.24 | 200.56 | 0.54 | 1.90 | 0.73 | 1,329.02 | -629.31 |
-| C3b | 769.36 | 616.02 | 4,814.84 | 1,567.61 | 184.71 | 0.39 | 1.74 | 0.69 | 1,216.50 | -481.76 |
-| C5 | 758.84 | 612.83 | 4,853.39 | 1,601.82 | 180.90 | 0.36 | 1.69 | 0.69 | 1,185.21 | -459.49 |
-| C1d | 723.85 | 0.00 | 4,238.30 | 976.65 | 190.32 | 0.42 | 1.68 | 0.70 | 1,178.56 | -449.64 |
+| C1 | 870.25 | 0.00 | 4,201.65 | 927.22 | 200.56 | 0.54 | 1.90 | 0.73 | 1,329.02 | -507.27 |
+| C3b | 888.59 | 583.01 | 4,614.21 | 1,460.94 | 192.82 | 0.35 | 1.72 | 0.67 | 1,206.51 | -305.40 |
+| C5 | 885.22 | 554.97 | 4,628.22 | 1,452.88 | 189.58 | 0.31 | 1.68 | 0.67 | 1,174.10 | -270.89 |
+| C1d | 896.64 | 0.00 | 4,233.71 | 974.30 | 190.32 | 0.42 | 1.68 | 0.70 | 1,178.56 | -289.52 |
 
 Differences by ageing model and scenario (median over households, PLN/yr):
 
 | model | scenario | C5 - C3b | C5 better off | C1d - C1 | C1d better off | C5 net value |
 |---|---|---|---|---|---|---|
-| lfp_250ah | field | 23 | 100% | 112 | 100% | -590 |
-| lfp_250ah | lab | 5 | 100% | 73 | 100% | 205 |
-| lfp_sony_murata | field | 35 | 100% | 124 | 100% | -648 |
-| lfp_sony_murata | lab | 16 | 100% | 99 | 100% | 70 |
-| naumann_lfp | field | 30 | 100% | 210 | 100% | -709 |
-| naumann_lfp | lab | 23 | 100% | 177 | 100% | -459 |
-| naumann_lfp | pack | 34 | 100% | 228 | 100% | -862 |
+| lfp_250ah | field | 30 | 100% | 96 | 100% | -466 |
+| lfp_250ah | lab | 11 | 100% | 51 | 88% | 360 |
+| lfp_sony_murata | field | 44 | 100% | 103 | 100% | -486 |
+| lfp_sony_murata | lab | 25 | 100% | 84 | 100% | 252 |
+| naumann_lfp | field | 38 | 100% | 188 | 100% | -514 |
+| naumann_lfp | lab | 31 | 100% | 159 | 100% | -271 |
+| naumann_lfp | pack | 42 | 100% | 204 | 100% | -652 |
 
 
 ## Development run (results/c5_dev)

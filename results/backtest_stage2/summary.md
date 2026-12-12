@@ -17,27 +17,27 @@ Inputs: mean RCE 0.569 PLN/kWh; PV 1,200 kWh/kWp.
 
 ## PV 1 kWp per MWh of annual load
 
-### C2 on all 74 households (median device; saving by device: best 1,032 / median 995 / worst 836 PLN/yr)
+### C2 on all 74 households (median device; saving by device: best 1,018 / median 986 / worst 828 PLN/yr)
 
-C2 - C1, net of ageing (headline): median 247 PLN/yr (95 % interval of the median 236 to
-254); 100% of households better off. C2's battery exports, median
-968 kWh/yr.
+C2 - C1, net of ageing (headline): median 161 PLN/yr (95 % interval of the median 143 to
+186); 99% of households better off. C2's battery exports, median
+921 kWh/yr.
 
 ### C3 on the sample of 25 households (median device, headline ageing, PLN/yr)
 
 | controller | saving | battery export, kWh | forfeited, PLN | lambda | EFC/yr | mean SoC | fade, pp/yr | net value |
 |---|---|---|---|---|---|---|---|---|
-| C1 | 747 (619 to 827) | 0 | 0 | 1.00 | 185 | 0.48 | 1.78 | -528 (-612 to -457) |
-| C2 | 958 (866 to 1,052) | 967 | 275 | 0.79 | 217 | 0.36 | 1.78 | -290 (-333 to -224) |
-| C3_naive | 948 (844 to 1,047) | 1,735 | 694 | 0.74 | 212 | 0.37 | 1.82 | -314 (-402 to -245) |
-| C3 | 948 (844 to 1,047) | 1,735 | 694 | 0.74 | 212 | 0.37 | 1.82 | -314 (-402 to -245) |
-| Cstar_head | 1,133 (1,003 to 1,268) | 1,322 | 760 | 0.68 | 236 | 0.34 | 1.82 | -108 (-243 to -29) |
+| C1 | 840 (671 to 894) | 0 | 0 | 1.00 | 185 | 0.48 | 1.78 | -432 (-530 to -376) |
+| C2 | 970 (836 to 1,081) | 920 | 239 | 0.81 | 214 | 0.37 | 1.78 | -264 (-366 to -204) |
+| C3_naive | 1,039 (889 to 1,254) | 1,185 | 592 | 0.71 | 217 | 0.32 | 1.76 | -176 (-306 to 3) |
+| C3 | 1,039 (889 to 1,254) | 1,185 | 592 | 0.71 | 217 | 0.32 | 1.76 | -176 (-306 to 3) |
+| Cstar_head | 1,106 (969 to 1,363) | 989 | 574 | 0.68 | 232 | 0.34 | 1.79 | -140 (-237 to 70) |
 
 | vs C1 | net value gained, PLN/yr | households better off | share of C*'s gain |
 |---|---|---|---|
-| C2 | 235 (223 to 249) | 100% | 58% (54% to 69%) |
-| C3_naive | 195 (177 to 201) | 100% | 50% (45% to 55%) |
-| C3 | 195 (177 to 201) | 100% | 50% (45% to 55%) |
+| C2 | 143 (137 to 173) | 100% | 46% (39% to 52%) |
+| C3_naive | 252 (222 to 357) | 100% | 85% (74% to 87%) |
+| C3 | 252 (222 to 357) | 100% | 85% (74% to 87%) |
 
 Share of C*'s gain = (net value of the controller - C1) / (C* - C1), per household.
 
@@ -45,37 +45,37 @@ Share of C*'s gain = (net value of the controller - C1) / (C* - C1), per househo
 
 | model | scenario | C1 | C2 | C3 | Cstar_head |
 |---|---|---|---|---|---|
-| lfp_250ah | field | -672 | -550 | -554 | -456 |
-| lfp_250ah | lab | 172 | 359 | 357 | 511 |
-| lfp_sony_murata | field | -719 | -556 | -614 | -484 |
-| lfp_sony_murata | lab | 3 | 241 | 227 | 421 |
-| naumann_lfp | field | -795 | -551 | -579 | -368 |
-| naumann_lfp | lab | -528 | -290 | -314 | -108 |
-| naumann_lfp | pack | -944 | -700 | -730 | -517 |
+| lfp_250ah | field | -588 | -535 | -445 | -404 |
+| lfp_250ah | lab | 268 | 381 | 457 | 486 |
+| lfp_sony_murata | field | -633 | -550 | -485 | -455 |
+| lfp_sony_murata | lab | 96 | 273 | 359 | 394 |
+| naumann_lfp | field | -709 | -535 | -432 | -387 |
+| naumann_lfp | lab | -432 | -264 | -176 | -140 |
+| naumann_lfp | pack | -860 | -690 | -577 | -528 |
 
 ## PV 1.5 kWp per MWh of annual load
 
-### C2 on all 74 households (median device; saving by device: best 796 / median 761 / worst 672 PLN/yr)
+### C2 on all 74 households (median device; saving by device: best 890 / median 867 / worst 753 PLN/yr)
 
-C2 - C1, net of ageing (headline): median 12 PLN/yr (95 % interval of the median 3 to
-16); 66% of households better off. C2's battery exports, median
-560 kWh/yr.
+C2 - C1, net of ageing (headline): median -26 PLN/yr (95 % interval of the median -62 to
+12); 45% of households better off. C2's battery exports, median
+586 kWh/yr.
 
 ### C3 on the sample of 25 households (median device, headline ageing, PLN/yr)
 
 | controller | saving | battery export, kWh | forfeited, PLN | lambda | EFC/yr | mean SoC | fade, pp/yr | net value |
 |---|---|---|---|---|---|---|---|---|
-| C1 | 743 (590 to 804) | 0 | 446 | 0.62 | 201 | 0.54 | 1.90 | -629 (-704 to -556) |
-| C2 | 721 (622 to 800) | 545 | 798 | 0.58 | 220 | 0.49 | 1.91 | -625 (-685 to -560) |
-| C3_naive | 764 (708 to 834) | 1,859 | 1,600 | 0.56 | 241 | 0.42 | 1.96 | -608 (-656 to -547) |
-| C3 | 764 (708 to 834) | 1,859 | 1,600 | 0.56 | 241 | 0.42 | 1.96 | -608 (-656 to -547) |
-| Cstar_head | 972 (876 to 1,043) | 960 | 1,502 | 0.47 | 265 | 0.35 | 1.89 | -376 (-429 to -303) |
+| C1 | 870 (700 to 1,005) | 0 | 468 | 0.63 | 201 | 0.54 | 1.90 | -507 (-596 to -369) |
+| C2 | 888 (712 to 932) | 585 | 788 | 0.60 | 218 | 0.48 | 1.91 | -471 (-587 to -438) |
+| C3_naive | 1,002 (863 to 1,092) | 1,231 | 1,519 | 0.51 | 249 | 0.35 | 1.88 | -302 (-438 to -246) |
+| C3 | 1,002 (863 to 1,092) | 1,231 | 1,519 | 0.51 | 249 | 0.35 | 1.88 | -302 (-438 to -246) |
+| Cstar_head | 1,129 (980 to 1,171) | 973 | 1,437 | 0.47 | 261 | 0.35 | 1.89 | -218 (-324 to -165) |
 
 | vs C1 | net value gained, PLN/yr | households better off | share of C*'s gain |
 |---|---|---|---|
-| C2 | 9 (-9 to 15) | 56% | 3% (-6% to 7%) |
-| C3_naive | 30 (-7 to 52) | 64% | 11% (-9% to 21%) |
-| C3 | 30 (-7 to 52) | 64% | 11% (-9% to 21%) |
+| C2 | -13 (-80 to 14) | 44% | -5% (-54% to 12%) |
+| C3_naive | 119 (98 to 210) | 100% | 69% (43% to 80%) |
+| C3 | 119 (98 to 210) | 100% | 69% (43% to 80%) |
 
 Share of C*'s gain = (net value of the controller - C1) / (C* - C1), per household.
 
@@ -83,11 +83,11 @@ Share of C*'s gain = (net value of the controller - C1) / (C* - C1), per househo
 
 | model | scenario | C1 | C2 | C3 | Cstar_head |
 |---|---|---|---|---|---|
-| lfp_250ah | field | -786 | -856 | -904 | -778 |
-| lfp_250ah | lab | 110 | 96 | 96 | 269 |
-| lfp_sony_murata | field | -830 | -885 | -966 | -804 |
-| lfp_sony_murata | lab | -58 | -78 | -26 | 193 |
-| naumann_lfp | field | -912 | -905 | -895 | -659 |
-| naumann_lfp | lab | -629 | -625 | -608 | -376 |
-| naumann_lfp | pack | -1,067 | -1,073 | -1,059 | -817 |
+| lfp_250ah | field | -638 | -716 | -652 | -631 |
+| lfp_250ah | lab | 235 | 241 | 352 | 433 |
+| lfp_sony_murata | field | -696 | -751 | -678 | -653 |
+| lfp_sony_murata | lab | 58 | 95 | 272 | 356 |
+| naumann_lfp | field | -781 | -756 | -591 | -507 |
+| naumann_lfp | lab | -507 | -471 | -302 | -218 |
+| naumann_lfp | pack | -937 | -919 | -756 | -672 |
 

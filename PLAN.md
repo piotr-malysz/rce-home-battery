@@ -369,6 +369,39 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
   (C1's ledger counts as fewest). If nothing beats V0 by more than 10 PLN/yr, C3b = V0.
 - **Test:** C3b on the stage 2 test sample (25 households), both PV sizings, scored exactly as stage 2.
 
+## Second corrections: result (2026-12-13, 01:00)
+
+All results rerun once with the corrected pipeline (`analysis/rerun_all.sh`, 2026-12-12 08:45 to 2026-12-13 00:49,
+code 83105b2, caches moved aside first). A first start at 07:02 without design item 9 was stopped at 08:40 during H3
+(see item 9). Before and after: `results/review/before_after_round2.md`; each settlement correction on its own:
+`results/review/settlement_effect.md`. Medians, PLN/yr, 10 kWh, headline ageing; PV 1.0 [1.5].
+
+- **Self-consumption looks better, the gap to foresight barely moves:** C1 net -430 [-470] (was -513 [-606]), mostly
+  the capacity charge: a battery moves many households down a tier (about 100 PLN/yr). C* - C1 +388 [+260] (was +403
+  [+263]); C* forfeits 564 [1,450] PLN of deposit (was 691 [1,485]) now that its passes are chosen with ageing.
+- **C3b recovers more of foresight's gain, for a different reason:** +272 [+124] over C1 (was +274 [+156]), 87 %
+  [70 %] of C*'s gain (was 72 % [55 %]). The reserve fix adds about 80 PLN/yr; the capacity charge takes about as much
+  back, because C3b imports 1,875 kWh a year against C1's 1,187. The round-1 explanation (deposit values from C1's
+  ledger) is withdrawn: the shortfall was the reserve rule. C3 - C1 +252 [+119] (was +195 [+30]).
+- **Settlement corrections alone** (five households, `settlement_effect.md`): hourly balancing costs the battery 8-29
+  PLN/yr (netting inside the hour is free without it); the next-month deposit moves C3b by +44 and C* by -13; the
+  capacity charge adds about 100 to C1, 0 to C3b, 15 to C*.
+- **Hypotheses:** H1 supported at PV 1.0 (C4 - C1 +239, 95 % interval 70 to 480), not at PV 1.5 (+86, -69 to 257),
+  as before. H2 not supported (C4 - C3b -36 [-39]); C4 no longer beats the registered C3 (-24 [-32]). H3 not supported
+  at either sizing (it was reversed at PV 1.0). H4 unchanged (0.73). H5 holds (C1 at 2,000 PLN/kWh: -14,019
+  [-13,797]; cost model -15,988 [-15,496]). H6 supported: C5 - C3b +27 [+31], intervals 14 to 42 [18 to 42].
+- **Capacity:** break-even with fade valued 680 [910] PLN/kWh under C1 (was 600 [760]) and 1,100 [1,140] under C3b (was
+  1,020 [950]); with PME2 810 [910] under C1. Under C3b one of 25 households has a capacity that pays at 1,500 PLN/kWh
+  at PV 1.5 (fade valued); none under C1.
+- **Tariffs and operators:** G12 is still cheapest without a battery for every household. With a battery the best
+  option at PV 1.0 is G12 with grid charging (C3b-g) for 60 % of households and C3b on G12 for 40 %; its median net
+  gain -204 [-363] (was -205 [-459]). Per operator, C3b-g on G12: PGE -96, Energa -111, Tauron -301, Enea -312, Stoen
+  -352 (was -69 to -358).
+- **Cost:** with F = 2,000 the best option breaks even at 425 PLN/kWh, 623 with PME2 (was 456 and 627); at the low
+  cost with PME2 its median NPV is -766 PLN, positive for 20 % of households (was -638, 32 %); with residual value
+  -142, positive for 48 %.
+- **Spread:** at half the spread C3b - C1 falls to +68 at PV 1.0 (was +95); at PV 1.5 it rises to +213, above C*'s +191.
+
 ## Second corrections, design (fixed 2026-12-12, 06:55, before any rerun)
 
 Decision of 2026-12-12, 06:45: correct the second review's points, search the sources again with both reviews in

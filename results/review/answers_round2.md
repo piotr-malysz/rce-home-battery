@@ -4,6 +4,13 @@ Checked against the code at commit e6fc0c6 and, for points 5, 6, 8 and 9, by a r
 of the first review's checks (h01, h26, h40, h50, h59; PV 1.0; 10 kWh; median device; headline ageing):
 `analysis/review2_checks.py`, `results/review/checks_round2.json`.
 
+**Status, 2026-12-13:** points 1-6, 9-13 and 16-18 are corrected and every result is rerun (PLAN.md, "Second corrections,
+design" and "result"; `results/review/before_after_round2.md`). The source search done with these points in mind found
+three more settlement errors, also corrected: balancing is hourly, a month's deposit is usable only from the next
+month, and the capacity charge follows the year's grid import (`results/review/sources_round2.md`). With all of it,
+C3b gains +272 [+124] PLN/yr over C1 (was +274 [+156]): the reserve fix adds about 80, the capacity charge takes about
+as much back. The round-1 explanation through deposit values stays withdrawn.
+
 ## Summary
 
 | # | Point | Verdict | Size | Results affected |

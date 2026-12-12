@@ -63,3 +63,11 @@ Model: usable from the next month for 12 months; refund at the end of month 13. 
   pvguru.pl, energio.pl). https://instalgram.pl/blog/oplata-mocowa-a-fotowoltaika
 
 Model: 12 x the tier's gross rate, tier set by the scored year's hourly-balanced import. Was: left out as fixed.
+
+## Noted, not modelled
+
+- Enea waives its monthly seller fee on the "Ceny Dynamiczne" offer for customers with a home battery (2026); the fee
+  is 9.99 to 22.29 PLN gross a month on "Ceny Dynamiczne MAX" (price list). That is up to about 120-270 PLN a year
+  for a battery owner on that one offer; fixed seller fees are left out of every tariff here.
+  https://globenergia.pl/enea-usuwa-jedna-oplate-z-rachunku-za-prad-ale-tylko-dla-posiadaczy-magazynow-energii/
+  https://www.enea.pl/media/9295/cennik-oferty-ceny-dynamiczne-max.pdf

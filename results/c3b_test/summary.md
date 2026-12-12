@@ -8,47 +8,47 @@ registered in PLAN.md, then run once on the stage 2 test sample (25 households, 
 
 | vs C1 | net value gained, PLN/yr | better off | share of C*'s gain | battery export, kWh | grid import, kWh | forfeited, PLN |
 |---|---|---|---|---|---|---|
-| C2 | 235 (223 to 249) | 100% | 58% | 967 | 1,730 | 275 |
-| C3_naive | 195 (177 to 201) | 100% | 50% | 1,735 | 2,378 | 694 |
-| C3 | 195 (177 to 201) | 100% | 50% | 1,735 | 2,378 | 694 |
-| C3b | 274 (253 to 280) | 100% | 72% | 1,086 | 2,103 | 560 |
+| C2 | 143 (137 to 173) | 100% | 46% | 920 | 1,700 | 239 |
+| C3_naive | 252 (222 to 357) | 100% | 85% | 1,185 | 1,897 | 592 |
+| C3 | 252 (222 to 357) | 100% | 85% | 1,185 | 1,897 | 592 |
+| C3b | 272 (249 to 343) | 100% | 87% | 897 | 1,875 | 485 |
 
-C3b - C3: median 73 PLN/yr (95 % interval of the median 69 to 80); better for
-100% of households.
+C3b - C3: median 21 PLN/yr (95 % interval of the median -7 to 30); better for
+60% of households.
 
 C3b net value by ageing model and scenario (median, PLN/yr):
 
 | model | scenario | net_value_pln |
 |---|---|---|
-| lfp_250ah | field | -396 |
-| lfp_250ah | lab | 431 |
-| lfp_sony_murata | field | -447 |
-| lfp_sony_murata | lab | 272 |
-| naumann_lfp | field | -490 |
-| naumann_lfp | lab | -240 |
-| naumann_lfp | pack | -633 |
+| lfp_250ah | field | -344 |
+| lfp_250ah | lab | 484 |
+| lfp_sony_murata | field | -396 |
+| lfp_sony_murata | lab | 373 |
+| naumann_lfp | field | -420 |
+| naumann_lfp | lab | -168 |
+| naumann_lfp | pack | -559 |
 
 ## PV 1.5 kWp per MWh of annual load
 
 | vs C1 | net value gained, PLN/yr | better off | share of C*'s gain | battery export, kWh | grid import, kWh | forfeited, PLN |
 |---|---|---|---|---|---|---|
-| C2 | 9 (-9 to 15) | 56% | 3% | 545 | 1,204 | 798 |
-| C3_naive | 30 (-7 to 52) | 64% | 11% | 1,859 | 2,106 | 1,600 |
-| C3 | 30 (-7 to 52) | 64% | 11% | 1,859 | 2,106 | 1,600 |
-| C3b | 156 (133 to 163) | 100% | 55% | 616 | 1,568 | 1,166 |
+| C2 | -13 (-80 to 14) | 44% | -5% | 585 | 1,295 | 788 |
+| C3_naive | 119 (98 to 210) | 100% | 69% | 1,231 | 1,499 | 1,519 |
+| C3 | 119 (98 to 210) | 100% | 69% | 1,231 | 1,499 | 1,519 |
+| C3b | 124 (113 to 189) | 100% | 70% | 583 | 1,461 | 1,157 |
 
-C3b - C3: median 125 PLN/yr (95 % interval of the median 110 to 145); better for
-100% of households.
+C3b - C3: median -1 PLN/yr (95 % interval of the median -11 to 18); better for
+48% of households.
 
 C3b net value by ageing model and scenario (median, PLN/yr):
 
 | model | scenario | net_value_pln |
 |---|---|---|
-| lfp_250ah | field | -609 |
-| lfp_250ah | lab | 200 |
-| lfp_sony_murata | field | -679 |
-| lfp_sony_murata | lab | 52 |
-| naumann_lfp | field | -747 |
-| naumann_lfp | lab | -482 |
-| naumann_lfp | pack | -895 |
+| lfp_250ah | field | -496 |
+| lfp_250ah | lab | 343 |
+| lfp_sony_murata | field | -527 |
+| lfp_sony_murata | lab | 221 |
+| naumann_lfp | field | -556 |
+| naumann_lfp | lab | -305 |
+| naumann_lfp | pack | -699 |
 

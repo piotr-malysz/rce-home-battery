@@ -1,0 +1,1122 @@
+[
+ {
+  "household": "h01",
+  "pv_kwp": 3.2,
+  "round 1": {
+   "C0": {
+    "bill": 1150.5949502912495,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2065.867215253954,
+    "export_kwh": 2662.3953139634173
+   },
+   "C1": {
+    "bill": 575.0535338263376,
+    "saving": 575.5414164649119,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 829.1029400264443,
+    "export_kwh": 1150.807829137533,
+    "ageing": 1187.9918419172707,
+    "net": -612.4504254523588,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 312.62144099737185,
+    "saving": 837.9735092938777,
+    "forfeited": 512.6703821748912,
+    "capacity_fee": 0.0,
+    "import_kwh": 1432.3180648423377,
+    "export_kwh": 1752.7174309273523,
+    "ageing": 1106.331578350384,
+    "net": -268.35806905650634,
+    "battery_export_kwh": 840.8496086243003
+   },
+   "C*": {
+    "bill": 207.23915268996907,
+    "saving": 943.3557976012804,
+    "forfeited": 562.2365188927563,
+    "capacity_fee": 0.0,
+    "import_kwh": 1117.6892547769971,
+    "export_kwh": 1395.528994102961,
+    "ageing": 1173.1004747320676,
+    "net": -229.74467713078718,
+    "battery_export_kwh": 946.9274842461657
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "hourly balancing only": {
+   "C0": {
+    "bill": 1129.8542779003446,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2020.4458969754846,
+    "export_kwh": 2616.973995684948
+   },
+   "C1": {
+    "bill": 573.4000821604654,
+    "saving": 556.4541957398792,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 829.0665956236368,
+    "export_kwh": 1150.7714847347254,
+    "ageing": 1187.9918419172707,
+    "net": -631.5376461773915,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 319.52540279388245,
+    "saving": 810.3288751064622,
+    "forfeited": 414.5160437148407,
+    "capacity_fee": 0.0,
+    "import_kwh": 1395.1887283745582,
+    "export_kwh": 1720.3775168099983,
+    "ageing": 1090.9355448976116,
+    "net": -280.60666979114944,
+    "battery_export_kwh": 795.079479527828
+   },
+   "C*": {
+    "bill": 213.82634727189733,
+    "saving": 916.0279306284473,
+    "forfeited": 507.88109655413996,
+    "capacity_fee": 0.0,
+    "import_kwh": 1097.001989989735,
+    "export_kwh": 1375.3720317353482,
+    "ageing": 1171.4938987960766,
+    "net": -255.46596816762928,
+    "battery_export_kwh": 932.7872556392828
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "next-month deposit only": {
+   "C0": {
+    "bill": 1150.5949502912495,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2065.867215253954,
+    "export_kwh": 2662.3953139634173
+   },
+   "C1": {
+    "bill": 575.0535338263376,
+    "saving": 575.5414164649119,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 829.1029400264443,
+    "export_kwh": 1150.807829137533,
+    "ageing": 1187.9918419172707,
+    "net": -612.4504254523588,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 285.5235779185611,
+    "saving": 865.0713723726883,
+    "forfeited": 485.57251909608044,
+    "capacity_fee": 0.0,
+    "import_kwh": 1432.3180648423377,
+    "export_kwh": 1752.7174309273523,
+    "ageing": 1106.331578350384,
+    "net": -241.2602059776957,
+    "battery_export_kwh": 840.8496086243003
+   },
+   "C*": {
+    "bill": 173.86875164103438,
+    "saving": 976.7261986502151,
+    "forfeited": 587.8305224832804,
+    "capacity_fee": 0.0,
+    "import_kwh": 1189.8405288745269,
+    "export_kwh": 1471.9130421418922,
+    "ageing": 1177.6530008836535,
+    "net": -200.92680223343837,
+    "battery_export_kwh": 1004.300817520387
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "capacity charge only": {
+   "C0": {
+    "bill": 1404.1717502912495,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2065.867215253954,
+    "export_kwh": 2662.3953139634173
+   },
+   "C1": {
+    "bill": 727.2291338263376,
+    "saving": 676.9426164649119,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 829.1029400264443,
+    "export_kwh": 1150.807829137533,
+    "ageing": 1187.9918419172707,
+    "net": -511.04922545235877,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 566.1982409973718,
+    "saving": 837.9735092938777,
+    "forfeited": 512.6703821748912,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1432.3180648423377,
+    "export_kwh": 1752.7174309273523,
+    "ageing": 1106.331578350384,
+    "net": -268.35806905650634,
+    "battery_export_kwh": 840.8496086243003
+   },
+   "C*": {
+    "bill": 359.4147526899691,
+    "saving": 1044.7569976012805,
+    "forfeited": 562.2365188927563,
+    "capacity_fee": 152.1756,
+    "import_kwh": 1117.6892547769971,
+    "export_kwh": 1395.528994102961,
+    "ageing": 1173.1004747320676,
+    "net": -128.34347713078705,
+    "battery_export_kwh": 946.9274842461657
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "all three (round 2)": {
+   "C0": {
+    "bill": 1383.4310779003447,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2020.4458969754846,
+    "export_kwh": 2616.973995684948
+   },
+   "C1": {
+    "bill": 725.5756821604655,
+    "saving": 657.8553957398792,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 829.0665956236368,
+    "export_kwh": 1150.7714847347254,
+    "ageing": 1187.9918419172707,
+    "net": -530.1364461773915,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 557.8871018007699,
+    "saving": 825.5439760995748,
+    "forfeited": 399.30094272172823,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1395.1887283745582,
+    "export_kwh": 1720.3775168099983,
+    "ageing": 1090.9355448976116,
+    "net": -265.3915687980368,
+    "battery_export_kwh": 795.079479527828
+   },
+   "C*": {
+    "bill": 348.16935872509566,
+    "saving": 1035.261719175249,
+    "forfeited": 539.9646889083456,
+    "capacity_fee": 152.1756,
+    "import_kwh": 1161.4515485592706,
+    "export_kwh": 1444.0184452321512,
+    "ageing": 1175.6621298401744,
+    "net": -140.4004106649254,
+    "battery_export_kwh": 988.7064278945102
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  }
+ },
+ {
+  "household": "h26",
+  "pv_kwp": 4.2,
+  "round 1": {
+   "C0": {
+    "bill": 1426.4302028344484,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2690.752936309862,
+    "export_kwh": 3513.729915991033
+   },
+   "C1": {
+    "bill": 651.8301336729642,
+    "saving": 774.6000691614843,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1033.8737916298928,
+    "export_kwh": 1547.3542171291936,
+    "ageing": 1235.3447934854194,
+    "net": -460.7447243239351,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 413.264123185911,
+    "saving": 1013.1660796485374,
+    "forfeited": 605.0469436376467,
+    "capacity_fee": 0.0,
+    "import_kwh": 1870.3494849591457,
+    "export_kwh": 2392.741233239268,
+    "ageing": 1173.6906459526192,
+    "net": -160.52456630408176,
+    "battery_export_kwh": 931.1982939225109
+   },
+   "C*": {
+    "bill": 293.30518733717633,
+    "saving": 1133.1250154972722,
+    "forfeited": 541.3789588186321,
+    "capacity_fee": 0.0,
+    "import_kwh": 1376.0315384043408,
+    "export_kwh": 1856.6445492162222,
+    "ageing": 1240.8547392816763,
+    "net": -107.72972378440409,
+    "battery_export_kwh": 808.5919824283737
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "hourly balancing only": {
+   "C0": {
+    "bill": 1406.5694741094985,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2654.4714423050264,
+    "export_kwh": 3477.448421986197
+   },
+   "C1": {
+    "bill": 649.4222383046359,
+    "saving": 757.1472358048626,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1033.8614931501922,
+    "export_kwh": 1547.341918649493,
+    "ageing": 1235.3447934854194,
+    "net": -478.19755768055677,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 435.7524484745127,
+    "saving": 970.8170256349858,
+    "forfeited": 525.3653469970775,
+    "capacity_fee": 0.0,
+    "import_kwh": 1832.3299535139809,
+    "export_kwh": 2358.3928358660874,
+    "ageing": 1160.2607843731555,
+    "net": -189.44375873816966,
+    "battery_export_kwh": 883.5517245723654
+   },
+   "C*": {
+    "bill": 300.7427832433599,
+    "saving": 1105.8266908661385,
+    "forfeited": 494.4784011458895,
+    "capacity_fee": 0.0,
+    "import_kwh": 1363.2097322532015,
+    "export_kwh": 1843.933120764405,
+    "ageing": 1240.867725780733,
+    "net": -135.04103491459455,
+    "battery_export_kwh": 800.8845625388903
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "next-month deposit only": {
+   "C0": {
+    "bill": 1426.4302028344484,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2690.752936309862,
+    "export_kwh": 3513.729915991033
+   },
+   "C1": {
+    "bill": 651.830133672964,
+    "saving": 774.6000691614844,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1033.8737916298928,
+    "export_kwh": 1547.3542171291936,
+    "ageing": 1235.3447934854194,
+    "net": -460.744724323935,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 359.87914105920186,
+    "saving": 1066.5510617752466,
+    "forfeited": 551.6619615109378,
+    "capacity_fee": 0.0,
+    "import_kwh": 1870.3494849591457,
+    "export_kwh": 2392.741233239268,
+    "ageing": 1173.6906459526192,
+    "net": -107.13958417737263,
+    "battery_export_kwh": 931.1982939225109
+   },
+   "C*": {
+    "bill": 292.09163784769095,
+    "saving": 1134.3385649867575,
+    "forfeited": 626.6672063276795,
+    "capacity_fee": 0.0,
+    "import_kwh": 1507.5254804876351,
+    "export_kwh": 1992.0820214338694,
+    "ageing": 1245.4016680355307,
+    "net": -111.0631030487732,
+    "battery_export_kwh": 939.9128677134521
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "capacity charge only": {
+   "C0": {
+    "bill": 1680.0070028344485,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2690.752936309862,
+    "export_kwh": 3513.729915991033
+   },
+   "C1": {
+    "bill": 804.0057336729642,
+    "saving": 876.0012691614843,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 1033.8737916298928,
+    "export_kwh": 1547.3542171291936,
+    "ageing": 1235.3447934854194,
+    "net": -359.34352432393507,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 666.8409231859109,
+    "saving": 1013.1660796485376,
+    "forfeited": 605.0469436376467,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1870.3494849591457,
+    "export_kwh": 2392.741233239268,
+    "ageing": 1173.6906459526192,
+    "net": -160.52456630408165,
+    "battery_export_kwh": 931.1982939225109
+   },
+   "C*": {
+    "bill": 546.8819873371763,
+    "saving": 1133.1250154972722,
+    "forfeited": 541.3789588186321,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1376.0315384043408,
+    "export_kwh": 1856.6445492162222,
+    "ageing": 1240.8547392816763,
+    "net": -107.72972378440409,
+    "battery_export_kwh": 808.5919824283737
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "all three (round 2)": {
+   "C0": {
+    "bill": 1660.1462741094986,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2654.4714423050264,
+    "export_kwh": 3477.448421986197
+   },
+   "C1": {
+    "bill": 801.5978383046358,
+    "saving": 858.5484358048627,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 1033.8614931501922,
+    "export_kwh": 1547.341918649493,
+    "ageing": 1235.3447934854194,
+    "net": -376.79635768055664,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 638.007324470215,
+    "saving": 1022.1389496392835,
+    "forfeited": 474.0434229927798,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1832.3299535139809,
+    "export_kwh": 2358.3928358660874,
+    "ageing": 1160.2607843731555,
+    "net": -138.121834733872,
+    "battery_export_kwh": 883.5517245723654
+   },
+   "C*": {
+    "bill": 554.1472629160759,
+    "saving": 1105.9990111934226,
+    "forfeited": 565.9720118497972,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1477.6604059456652,
+    "export_kwh": 1962.4456961129695,
+    "ageing": 1245.8767318622877,
+    "net": -139.8777206688651,
+    "battery_export_kwh": 927.8786392649072
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  }
+ },
+ {
+  "household": "h40",
+  "pv_kwp": 3.8,
+  "round 1": {
+   "C0": {
+    "bill": 1247.0612680426386,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2352.6046530570497,
+    "export_kwh": 3143.5304861495374
+   },
+   "C1": {
+    "bill": 619.5732784364398,
+    "saving": 627.4879896061989,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 991.0390206048237,
+    "export_kwh": 1493.9099133561667,
+    "ageing": 1223.2484569740432,
+    "net": -595.7604673678443,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 369.82376736735387,
+    "saving": 877.2375006752848,
+    "forfeited": 631.873823562628,
+    "capacity_fee": 0.0,
+    "import_kwh": 1684.6197224897862,
+    "export_kwh": 2185.7449709750294,
+    "ageing": 1149.1689915605677,
+    "net": -271.931490885283,
+    "battery_export_kwh": 942.2674585091006
+   },
+   "C*": {
+    "bill": 242.5827285605753,
+    "saving": 1004.4785394820633,
+    "forfeited": 641.4027276883901,
+    "capacity_fee": 0.0,
+    "import_kwh": 1309.8305191913455,
+    "export_kwh": 1767.095054784017,
+    "ageing": 1216.4174579366186,
+    "net": -211.93891845455528,
+    "battery_export_kwh": 985.3029014795147
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "hourly balancing only": {
+   "C0": {
+    "bill": 1224.7657249398542,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2317.6797684785224,
+    "export_kwh": 3108.605601571009
+   },
+   "C1": {
+    "bill": 618.062863200433,
+    "saving": 606.7028617394212,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 991.0074904176295,
+    "export_kwh": 1493.8783831689725,
+    "ageing": 1223.2484569740432,
+    "net": -616.5455952346219,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 391.13696731564346,
+    "saving": 833.6287576242107,
+    "forfeited": 542.963919012617,
+    "capacity_fee": 0.0,
+    "import_kwh": 1660.9483994725101,
+    "export_kwh": 2166.787489206064,
+    "ageing": 1133.9668555454682,
+    "net": -300.3380979212575,
+    "battery_export_kwh": 895.2623804206995
+   },
+   "C*": {
+    "bill": 250.74475288875254,
+    "saving": 974.0209720511016,
+    "forfeited": 591.7482948040425,
+    "capacity_fee": 0.0,
+    "import_kwh": 1297.4278756548952,
+    "export_kwh": 1755.2636589985323,
+    "ageing": 1215.7697389162486,
+    "net": -241.748766865147,
+    "battery_export_kwh": 974.9615698088078
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "next-month deposit only": {
+   "C0": {
+    "bill": 1247.0612680426386,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2352.6046530570497,
+    "export_kwh": 3143.5304861495374
+   },
+   "C1": {
+    "bill": 619.5732784364398,
+    "saving": 627.4879896061989,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 991.0390206048237,
+    "export_kwh": 1493.9099133561667,
+    "ageing": 1223.2484569740432,
+    "net": -595.7604673678443,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 331.149605815742,
+    "saving": 915.9116622268966,
+    "forfeited": 593.1996620110162,
+    "capacity_fee": 0.0,
+    "import_kwh": 1684.6197224897862,
+    "export_kwh": 2185.7449709750294,
+    "ageing": 1149.1689915605677,
+    "net": -233.25732933367112,
+    "battery_export_kwh": 942.2674585091006
+   },
+   "C*": {
+    "bill": 231.3762534569318,
+    "saving": 1015.6850145857068,
+    "forfeited": 706.9815172679213,
+    "capacity_fee": 0.0,
+    "import_kwh": 1414.7431530754193,
+    "export_kwh": 1875.5504582089104,
+    "ageing": 1221.5066742978427,
+    "net": -205.8216597121359,
+    "battery_export_kwh": 1093.7971202856552
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "capacity charge only": {
+   "C0": {
+    "bill": 1500.6380680426387,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2352.6046530570497,
+    "export_kwh": 3143.5304861495374
+   },
+   "C1": {
+    "bill": 771.7488784364398,
+    "saving": 728.8891896061989,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 991.0390206048237,
+    "export_kwh": 1493.9099133561667,
+    "ageing": 1223.2484569740432,
+    "net": -494.35926736784427,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 623.4005673673539,
+    "saving": 877.2375006752848,
+    "forfeited": 631.873823562628,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1684.6197224897862,
+    "export_kwh": 2185.7449709750294,
+    "ageing": 1149.1689915605677,
+    "net": -271.931490885283,
+    "battery_export_kwh": 942.2674585091006
+   },
+   "C*": {
+    "bill": 496.15952856057527,
+    "saving": 1004.4785394820634,
+    "forfeited": 641.4027276883901,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1309.8305191913455,
+    "export_kwh": 1767.095054784017,
+    "ageing": 1216.4174579366186,
+    "net": -211.93891845455516,
+    "battery_export_kwh": 985.3029014795147
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "all three (round 2)": {
+   "C0": {
+    "bill": 1478.3425249398542,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2317.6797684785224,
+    "export_kwh": 3108.605601571009
+   },
+   "C1": {
+    "bill": 770.238463200433,
+    "saving": 708.1040617394212,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 991.0074904176295,
+    "export_kwh": 1493.8783831689725,
+    "ageing": 1223.2484569740432,
+    "net": -515.1443952346219,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 610.736759508053,
+    "saving": 867.6057654318013,
+    "forfeited": 508.9869112050265,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1660.9483994725101,
+    "export_kwh": 2166.787489206064,
+    "ageing": 1133.9668555454682,
+    "net": -266.36109011366693,
+    "battery_export_kwh": 895.2623804206995
+   },
+   "C*": {
+    "bill": 515.9824467531653,
+    "saving": 962.360078186689,
+    "forfeited": 670.9556864021666,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1394.658727847001,
+    "export_kwh": 1855.9975786894588,
+    "ageing": 1220.488401865205,
+    "net": -258.12832367851615,
+    "battery_export_kwh": 1081.4269886217958
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  }
+ },
+ {
+  "household": "h50",
+  "pv_kwp": 4.0,
+  "round 1": {
+   "C0": {
+    "bill": 1389.527948204421,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2660.6767495151603,
+    "export_kwh": 3503.667430401989
+   },
+   "C1": {
+    "bill": 642.7212315408535,
+    "saving": 746.8067166635674,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1072.5620568566997,
+    "export_kwh": 1613.5738441271924,
+    "ageing": 1245.7326284964383,
+    "net": -498.92591183287095,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 413.1440439897463,
+    "saving": 976.3839042146747,
+    "forfeited": 706.2068455033688,
+    "capacity_fee": 0.0,
+    "import_kwh": 1870.517029280155,
+    "export_kwh": 2409.76141143968,
+    "ageing": 1185.6609669962666,
+    "net": -209.2770627815919,
+    "battery_export_kwh": 998.2057536641756
+   },
+   "C*": {
+    "bill": 283.0073490184435,
+    "saving": 1106.5205991859775,
+    "forfeited": 624.2826400640203,
+    "capacity_fee": 0.0,
+    "import_kwh": 1437.8249961311722,
+    "export_kwh": 1941.0230983915128,
+    "ageing": 1249.1685696205727,
+    "net": -142.6479704345952,
+    "battery_export_kwh": 901.0791778920892
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "hourly balancing only": {
+   "C0": {
+    "bill": 1379.4725280249327,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2639.7459145867933,
+    "export_kwh": 3482.7365954736224
+   },
+   "C1": {
+    "bill": 640.8735791796173,
+    "saving": 738.5989488453154,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1072.5452708025502,
+    "export_kwh": 1613.5570580730432,
+    "ageing": 1245.7326284964383,
+    "net": -507.133679651123,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 432.0236328445149,
+    "saving": 947.4488951804178,
+    "forfeited": 616.2247997635249,
+    "capacity_fee": 0.0,
+    "import_kwh": 1826.2678687754355,
+    "export_kwh": 2368.6783326723466,
+    "ageing": 1172.8396768861949,
+    "net": -225.39078170577704,
+    "battery_export_kwh": 948.0933019912072
+   },
+   "C*": {
+    "bill": 301.8536489952079,
+    "saving": 1077.6188790297247,
+    "forfeited": 581.7393107306016,
+    "capacity_fee": 0.0,
+    "import_kwh": 1419.4329433020598,
+    "export_kwh": 1923.309327580057,
+    "ageing": 1249.8360634310366,
+    "net": -172.2171844013119,
+    "battery_export_kwh": 885.1885475074707
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "next-month deposit only": {
+   "C0": {
+    "bill": 1389.527948204421,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 2660.6767495151603,
+    "export_kwh": 3503.667430401989
+   },
+   "C1": {
+    "bill": 642.7212315408535,
+    "saving": 746.8067166635674,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1072.5620568566997,
+    "export_kwh": 1613.5738441271924,
+    "ageing": 1245.7326284964383,
+    "net": -498.92591183287095,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 368.56940984758114,
+    "saving": 1020.9585383568398,
+    "forfeited": 661.6322113612035,
+    "capacity_fee": 0.0,
+    "import_kwh": 1870.517029280155,
+    "export_kwh": 2409.76141143968,
+    "ageing": 1185.6609669962666,
+    "net": -164.70242863942678,
+    "battery_export_kwh": 998.2057536641756
+   },
+   "C*": {
+    "bill": 290.22305060222345,
+    "saving": 1099.3048976021973,
+    "forfeited": 715.8094493381534,
+    "capacity_fee": 0.0,
+    "import_kwh": 1570.9433324930956,
+    "export_kwh": 2077.2611918249,
+    "ageing": 1254.973561550728,
+    "net": -155.6686639485306,
+    "battery_export_kwh": 1035.7451100687713
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "capacity charge only": {
+   "C0": {
+    "bill": 1643.104748204421,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2660.6767495151603,
+    "export_kwh": 3503.667430401989
+   },
+   "C1": {
+    "bill": 794.8968315408536,
+    "saving": 848.2079166635674,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 1072.5620568566997,
+    "export_kwh": 1613.5738441271924,
+    "ageing": 1245.7326284964383,
+    "net": -397.52471183287093,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 666.7208439897463,
+    "saving": 976.3839042146747,
+    "forfeited": 706.2068455033688,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1870.517029280155,
+    "export_kwh": 2409.76141143968,
+    "ageing": 1185.6609669962666,
+    "net": -209.2770627815919,
+    "battery_export_kwh": 998.2057536641756
+   },
+   "C*": {
+    "bill": 536.5841490184434,
+    "saving": 1106.5205991859775,
+    "forfeited": 624.2826400640203,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1437.8249961311722,
+    "export_kwh": 1941.0230983915128,
+    "ageing": 1249.1685696205727,
+    "net": -142.6479704345952,
+    "battery_export_kwh": 901.0791778920892
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "all three (round 2)": {
+   "C0": {
+    "bill": 1633.0493280249327,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2639.7459145867933,
+    "export_kwh": 3482.7365954736224
+   },
+   "C1": {
+    "bill": 793.0491791796172,
+    "saving": 840.0001488453155,
+    "forfeited": 0.0,
+    "capacity_fee": 152.1756,
+    "import_kwh": 1072.5452708025502,
+    "export_kwh": 1613.5570580730432,
+    "ageing": 1245.7326284964383,
+    "net": -405.73247965112284,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 642.4152682225034,
+    "saving": 990.6340598024293,
+    "forfeited": 573.0396351415134,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1826.2678687754355,
+    "export_kwh": 2368.6783326723466,
+    "ageing": 1172.8396768861949,
+    "net": -182.20561708376556,
+    "battery_export_kwh": 948.0933019912072
+   },
+   "C*": {
+    "bill": 568.4731690643687,
+    "saving": 1064.576158960564,
+    "forfeited": 666.8117117652578,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1543.724906077895,
+    "export_kwh": 2050.7925564514494,
+    "ageing": 1255.3768329711356,
+    "net": -190.80067401057158,
+    "battery_export_kwh": 1014.0670028562697
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  }
+ },
+ {
+  "household": "h59",
+  "pv_kwp": 6.6,
+  "round 1": {
+   "C0": {
+    "bill": 1996.5751546227339,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 3804.423206280064,
+    "export_kwh": 5170.0456284933325
+   },
+   "C1": {
+    "bill": 1188.6007973430842,
+    "saving": 807.9743572796497,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1955.177516067617,
+    "export_kwh": 2997.6555803965784,
+    "ageing": 1289.129555955072,
+    "net": -481.1551986754223,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 860.0006174700737,
+    "saving": 1136.57453715266,
+    "forfeited": 566.081737271384,
+    "capacity_fee": 0.0,
+    "import_kwh": 2896.6371208931587,
+    "export_kwh": 3947.417074088009,
+    "ageing": 1227.9211770216891,
+    "net": -91.3466398690291,
+    "battery_export_kwh": 959.5944369193228
+   },
+   "C*": {
+    "bill": 674.9437737832056,
+    "saving": 1321.6313808395282,
+    "forfeited": 591.5113694240854,
+    "capacity_fee": 0.0,
+    "import_kwh": 2404.208235419427,
+    "export_kwh": 3406.2887881944685,
+    "ageing": 1299.4797093924233,
+    "net": 22.151671447104945,
+    "battery_export_kwh": 948.5841293038736
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "hourly balancing only": {
+   "C0": {
+    "bill": 1973.739311674596,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 3731.1300744891087,
+    "export_kwh": 5096.752496702376
+   },
+   "C1": {
+    "bill": 1186.844345539593,
+    "saving": 786.894966135003,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1955.160074124753,
+    "export_kwh": 2997.6381384537144,
+    "ageing": 1289.129555955072,
+    "net": -502.234589820069,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 869.4241978446641,
+    "saving": 1104.3151138299318,
+    "forfeited": 407.5919569842107,
+    "capacity_fee": 0.0,
+    "import_kwh": 2815.398659317686,
+    "export_kwh": 3867.9058800393486,
+    "ageing": 1218.4568340059627,
+    "net": -114.14172017603096,
+    "battery_export_kwh": 900.6816479160658
+   },
+   "C*": {
+    "bill": 671.1342349051195,
+    "saving": 1302.6050767694765,
+    "forfeited": 505.13036369847265,
+    "capacity_fee": 0.0,
+    "import_kwh": 2351.703867565634,
+    "export_kwh": 3354.2941578621185,
+    "ageing": 1299.8955031864534,
+    "net": 2.7095735830230296,
+    "battery_export_kwh": 907.5845981617717
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "next-month deposit only": {
+   "C0": {
+    "bill": 1996.5751546227339,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 3804.423206280064,
+    "export_kwh": 5170.0456284933325
+   },
+   "C1": {
+    "bill": 1188.6007973430842,
+    "saving": 807.9743572796497,
+    "forfeited": 0.0,
+    "capacity_fee": 0.0,
+    "import_kwh": 1955.177516067617,
+    "export_kwh": 2997.6555803965784,
+    "ageing": 1289.129555955072,
+    "net": -481.1551986754223,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 856.0017442783177,
+    "saving": 1140.573410344416,
+    "forfeited": 415.6562461156157,
+    "capacity_fee": 0.0,
+    "import_kwh": 2896.6371208931587,
+    "export_kwh": 3947.417074088009,
+    "ageing": 1227.9211770216891,
+    "net": -87.34776667727306,
+    "battery_export_kwh": 959.5944369193228
+   },
+   "C*": {
+    "bill": 619.7297977596311,
+    "saving": 1376.8453568631028,
+    "forfeited": 576.9472514626218,
+    "capacity_fee": 0.0,
+    "import_kwh": 2473.4401916994548,
+    "export_kwh": 3478.089832977695,
+    "ageing": 1307.4216407557055,
+    "net": 69.42371610739724,
+    "battery_export_kwh": 999.685465546328
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "capacity charge only": {
+   "C0": {
+    "bill": 2351.553154622734,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 354.978,
+    "import_kwh": 3804.423206280064,
+    "export_kwh": 5170.0456284933325
+   },
+   "C1": {
+    "bill": 1442.1775973430842,
+    "saving": 909.3755572796497,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1955.177516067617,
+    "export_kwh": 2997.6555803965784,
+    "ageing": 1289.129555955072,
+    "net": -379.7539986754223,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 1214.9786174700737,
+    "saving": 1136.5745371526602,
+    "forfeited": 566.081737271384,
+    "capacity_fee": 354.978,
+    "import_kwh": 2896.6371208931587,
+    "export_kwh": 3947.417074088009,
+    "ageing": 1227.9211770216891,
+    "net": -91.34663986902888,
+    "battery_export_kwh": 959.5944369193228
+   },
+   "C*": {
+    "bill": 928.5205737832057,
+    "saving": 1423.0325808395282,
+    "forfeited": 591.5113694240854,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2404.208235419427,
+    "export_kwh": 3406.2887881944685,
+    "ageing": 1299.4797093924233,
+    "net": 123.55287144710496,
+    "battery_export_kwh": 948.5841293038736
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  },
+  "all three (round 2)": {
+   "C0": {
+    "bill": 2328.717311674596,
+    "saving": 0.0,
+    "forfeited": 0.0,
+    "capacity_fee": 354.978,
+    "import_kwh": 3731.1300744891087,
+    "export_kwh": 5096.752496702376
+   },
+   "C1": {
+    "bill": 1440.421145539593,
+    "saving": 888.2961661350032,
+    "forfeited": 0.0,
+    "capacity_fee": 253.5768,
+    "import_kwh": 1955.160074124753,
+    "export_kwh": 2997.6381384537144,
+    "ageing": 1289.129555955072,
+    "net": -400.83338982006876,
+    "battery_export_kwh": 0.0
+   },
+   "C3b": {
+    "bill": 1278.3621012621031,
+    "saving": 1050.355210412493,
+    "forfeited": 333.56232003319167,
+    "capacity_fee": 354.978,
+    "import_kwh": 2815.398659317686,
+    "export_kwh": 3867.9058800393486,
+    "ageing": 1218.4568340059627,
+    "net": -168.10162359346964,
+    "battery_export_kwh": 900.6816479160658
+   },
+   "C*": {
+    "bill": 910.4449503978753,
+    "saving": 1418.2723612767209,
+    "forfeited": 561.3815289856669,
+    "capacity_fee": 253.5768,
+    "import_kwh": 2476.5694455992048,
+    "export_kwh": 3482.206893466334,
+    "ageing": 1310.2423016114053,
+    "net": 108.03005966531555,
+    "battery_export_kwh": 1037.6708222820816
+   },
+   "lambda below 1 (months, C1 dev year)": 0
+  }
+ }
+]
