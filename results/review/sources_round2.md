@@ -53,3 +53,13 @@ Model: usable from the next month for 12 months; refund at the end of month 13. 
   (arXiv 1904.07771), and Kumtepeli et al., "Depreciation cost is a poor proxy for revenue lost to aging in grid
   storage optimization" (arXiv 2403.10617), both support pricing ageing at the margin rather than at the
   average depreciation; the planners' marginal wear (elasticity x average) is in that spirit.
+
+## Capacity charge (added 08:45): tiers follow grid import
+
+- URE rates for households, 2026, unchanged for 2027 (net PLN/month): 4.29 below 500 kWh a year, 10.31 for 500 to
+  1,200, 17.18 above 1,200 to 2,800, 24.05 above 2,800. Gramwzielone, "Rachunki za energię w 2027 r. URE podał
+  wysokość opłaty mocowej". https://www.gramwzielone.pl/?p=20383977
+- The tier follows the energy taken from the grid, not what PV supplies on site (consumer guides: instalgram.pl,
+  pvguru.pl, energio.pl). https://instalgram.pl/blog/oplata-mocowa-a-fotowoltaika
+
+Model: 12 x the tier's gross rate, tier set by the scored year's hourly-balanced import. Was: left out as fixed.

@@ -1,17 +1,27 @@
-"""Headline numbers before and after the corrections of 2026-12-11 (PLAN.md, "Corrections after the review, design").
-Run from the repo root with PYTHONPATH=. after the reruns; reads the earlier results from git (commit BEFORE) and the
-new ones from results/; writes results/review/before_after.md."""
+"""Headline numbers before and after a round of corrections. Run from the repo root with PYTHONPATH=. after the
+reruns; reads the earlier results from git (commit BEFORE) and the new ones from results/.
+
+- ``python3 analysis/before_after.py``: corrections of 2026-12-11 against c446170, results/review/before_after.md;
+- ``python3 analysis/before_after.py round2``: second corrections of 2026-12-12 against round 1 (e6fc0c6),
+  results/review/before_after_round2.md."""
 
 import io
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pandas as pd
 
-BEFORE = "c446170"
+ROUNDS = {
+    "round1": ("c446170", Path("results/review/before_after.md"), "the corrections of 2026-12-11",
+               "results as published until 2026-12-11", "\"Corrections after the review, design\""),
+    "round2": ("e6fc0c6", Path("results/review/before_after_round2.md"), "the second corrections of 2026-12-12",
+               "round-1 results of 2026-12-12, 05:45", "\"Second corrections, design\""),
+}
+ROUND = sys.argv[1] if len(sys.argv) > 1 else "round1"
+BEFORE, OUT, TITLE, BEFORE_TEXT, DESIGN = ROUNDS[ROUND]
 HEAD = ("naumann_lfp", "lab")
-OUT = Path("results/review/before_after.md")
 
 
 def read(path: str, old: bool) -> str:
@@ -94,10 +104,9 @@ def h5_line(path: str, old: bool) -> str:
 
 def main() -> None:
     ctrl = controller_rows()
-    md = ["# Before and after the corrections of 2026-12-11", "",
-          f"Before: commit {BEFORE} (results as published until 2026-12-11). After: the reruns with the corrections in "
-          "PLAN.md, \"Corrections after the review, design\". Medians over households, PLN per year, headline ageing "
-          "(naumann_lfp lab), median device, 10 kWh, G11.", "",
+    md = [f"# Before and after {TITLE}", "",
+          f"Before: commit {BEFORE} ({BEFORE_TEXT}). After: the reruns with the corrections in PLAN.md, {DESIGN}. "
+          "Medians over households, PLN per year, headline ageing (naumann_lfp lab), median device, 10 kWh, G11.", "",
           "## Controllers", "", "| " + " | ".join(ctrl.columns) + " |", "|" + "---|" * len(ctrl.columns)]
     md += ["| " + " | ".join(str(v) for v in r) + " |" for r in ctrl.itertuples(index=False)]
     md += ["", "C\\* - C1 and C2 - C1 over all 74 households; the rest over the 25-household test sample.", ""]

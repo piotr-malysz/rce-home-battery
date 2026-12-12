@@ -166,6 +166,21 @@ def tariff_dynamic(rce: pd.Series) -> ImportTariff:
                         distribution_variable=g12.distribution_variable)
 
 
+# Capacity charge for households ("opłata mocowa"), 2026 and unchanged for 2027 (URE): a flat monthly rate whose tier
+# is set by the year's energy taken from the grid. (upper bound of the tier in kWh/yr, net PLN per month)
+CAPACITY_FEE_TIERS = ((500.0, 4.29), (1200.0, 10.31), (2800.0, 17.18), (float("inf"), 24.05))
+
+
+def capacity_fee_yearly(import_kwh_per_year: float, vat: float = 1.23) -> float:
+    """Gross capacity charge for a year, PLN: below 500 kWh, 500 to 1,200, above 1,200 to 2,800, above 2,800."""
+    x = float(import_kwh_per_year)
+    if x < CAPACITY_FEE_TIERS[0][0]:
+        rate = CAPACITY_FEE_TIERS[0][1]
+    else:
+        rate = next(r for top, r in CAPACITY_FEE_TIERS[1:] if x <= top)
+    return 12.0 * rate * vat
+
+
 def export_value(rce_pln_per_kwh: pd.Series, export_kwh: pd.Series, factor: float = 1.0) -> pd.Series:
     """Value of exported energy: negative RCE earns zero."""
     return np.maximum(rce_pln_per_kwh, 0.0) * export_kwh * factor

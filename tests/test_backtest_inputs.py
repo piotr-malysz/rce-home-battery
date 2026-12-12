@@ -60,7 +60,8 @@ def test_steady_state_without_exports_is_the_plain_yearly_bill():
     tariff, rules = ImportTariff(energy_price=0.62, distribution_variable=0.40), NetBillingRules()
     g = _daily("2025-12-01", 365, 10.0, 0.0)
     ss = steady_state(g, pd.Series(0.5, index=g.index), tariff, rules)
-    assert ss["cost_pln"] == pytest.approx(365 * 10.0 * 1.02)
+    assert ss["cost_pln"] == pytest.approx(365 * 10.0 * 1.02 + ss["capacity_fee_pln"])  # fee: tier of 3,650 kWh
+    assert ss["capacity_fee_pln"] == pytest.approx(12 * 24.05 * 1.23)
     assert ss["refund_pln"] == 0.0 and ss["lambda"] == 1.0
     g.loc[g.index.month.isin([6, 7]), "export_kwh"] = 200.0  # summer surplus beyond any use
     ss = steady_state(g, pd.Series(0.5, index=g.index), tariff, rules)

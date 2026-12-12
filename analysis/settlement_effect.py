@@ -1,9 +1,9 @@
 """Second corrections (PLAN.md, "Second corrections, design"): what each settlement correction does on its own. Five
 households of the review checks, PV 1.0, 10 kWh, median device, G11, headline ageing. C0, C1, C3b (export floor at
-the import price) and C* under four settlements: round 1 (netting per quarter-hour, deposit usable from the export
-month), hourly balancing only, next-month deposit only, and both (round 2). The planners' export price follows the
-netting (hourly mean under hourly balancing); deposit values are re-learnt under each settlement. The MPC reserve fix
-is on throughout. Run from the repo root with PYTHONPATH=.; writes results/review/settlement_effect.json and .md."""
+the import price) and C* under five settlements: round 1 (netting per quarter-hour, deposit usable from the export
+month, no capacity charge), hourly balancing only, next-month deposit only, capacity charge tiers only, and all three
+(round 2). The planners' export price follows the netting (hourly mean under hourly balancing); deposit values are
+re-learnt under each settlement. The MPC reserve fix is on throughout. Run from the repo root with PYTHONPATH=.; writes results/review/settlement_effect.json and .md."""
 
 import functools
 import json
@@ -25,8 +25,9 @@ from rcebattery.tariffs import ImportTariff, NetBillingRules
 CFG = ev.Config()
 OUT = Path("results/review")
 HOUSEHOLDS = ("h01", "h26", "h40", "h50", "h59")
-VARIANTS = {"round 1": ("step", False), "hourly balancing only": ("hour", False),
-            "next-month deposit only": ("step", True), "both (round 2)": ("hour", True)}
+VARIANTS = {"round 1": ("step", False, False), "hourly balancing only": ("hour", False, False),
+            "next-month deposit only": ("step", True, False), "capacity charge only": ("step", False, True),
+            "all three (round 2)": ("hour", True, True)}
 
 
 def net(d, flows, c0_cost, tariff, rules, cap=10.0):
@@ -34,6 +35,7 @@ def net(d, flows, c0_cost, tariff, rules, cap=10.0):
     first = int(np.argmax(win))
     sc = ev._score(d, flows, tariff, rules)
     out = {"bill": sc["cost_pln"], "saving": c0_cost - sc["cost_pln"], "forfeited": sc["forfeited_pln"],
+           "capacity_fee": sc["capacity_fee_pln"],
            "import_kwh": sc["import_kwh"], "export_kwh": sc["export_kwh"]}
     if cap > 0:
         soc0 = float(flows["soc"].iloc[first - 1]) / cap if first > 0 else CFG.soc_min
@@ -55,8 +57,9 @@ def household(args):
     wear = CFG.wear_cost(ev.HEADLINE)
     c0_flows, c1_flows = ev.no_battery(d, site), greedy(d, bat, site, dev)
     res = {"household": name, "pv_kwp": kwp}
-    for label, (netting, next_month) in VARIANTS.items():
+    for label, (netting, next_month, fee) in VARIANTS.items():
         rules = NetBillingRules(netting=netting, deposit_next_month=next_month)
+        ev.CAPACITY_FEE_TIERS = fee
         ev.NetBillingRules = functools.partial(NetBillingRules, netting=netting, deposit_next_month=next_month)
         mpc.HOURLY_EXPORT_PRICE = netting == "hour"
         c0 = ev._score(d, c0_flows, tariff, rules)["cost_pln"]
@@ -68,7 +71,7 @@ def household(args):
         res[label] = {"C0": net(d, c0_flows, c0, tariff, rules, cap=0.0), "C1": net(d, c1_flows, c0, tariff, rules),
                       "C3b": net(d, c3b, c0, tariff, rules), "C*": net(d, star, c0, tariff, rules),
                       "lambda below 1 (months, C1 dev year)": int((lam < 1).sum())}
-    ev.NetBillingRules, mpc.HOURLY_EXPORT_PRICE = NetBillingRules, True
+    ev.NetBillingRules, mpc.HOURLY_EXPORT_PRICE, ev.CAPACITY_FEE_TIERS = NetBillingRules, True, True
     return res
 
 

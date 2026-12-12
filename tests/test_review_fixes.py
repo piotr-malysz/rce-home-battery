@@ -63,7 +63,7 @@ def test_steady_state_repeats_by_calendar_year():
     g = pd.DataFrame({"import_kwh": 0.1, "export_kwh": 0.0}, index=idx)
     out = ev.steady_state(g, pd.Series(0.3, index=idx), ImportTariff(energy_price=0.6, distribution_variable=0.4),
                           NetBillingRules())
-    assert out["cost_pln"] == pytest.approx(0.1 * len(idx))
+    assert out["cost_pln"] - out["capacity_fee_pln"] == pytest.approx(0.1 * len(idx))
 
 
 def test_seasons_of_weekly_blocks():

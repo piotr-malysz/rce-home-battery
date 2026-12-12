@@ -419,6 +419,17 @@ Second review (`results/review/answers_round2.md`):
    directory written by other code. `rerun_all.sh`, started from its first step, moves all caches to
    `data/_before_round2/`.
 
+9. **Capacity charge tiers (added 2026-12-12, 08:45).** The continued source search found that the household
+   capacity charge ("opłata mocowa"), left out as a fixed charge, is not fixed: it is a monthly flat rate whose tier
+   is set by the year's energy taken from the grid (2026 and 2027, net PLN/month: 4.29 below 500 kWh, 10.31 for
+   500-1,200, 17.18 above 1,200 to 2,800, 24.05 above 2,800; URE; VAT added). A battery that cuts grid import can
+   move a household down a tier, about 101 PLN a year gross per tier. The bill now adds 12 x the tier's gross rate,
+   the tier set by the scored year's hourly-balanced import (`evaluate.CAPACITY_FEE_TIERS = True`). It is an
+   accounting term that no planner sees, and it applies alike to every controller and tariff; the bootstrap holds
+   it at its yearly value, like ageing. Timing, stated plainly: this item was added after stage 1, stage 2 and the
+   C3b test of the round-2 run had finished (07:02 to 08:36) and their results had been looked at; that run was
+   stopped at 08:40 during H3 and everything is rerun from the start with this item.
+
 Kept as selected, not re-selected: C3b's options, C4's quantiles, C5's calendar scale and g_ref = g(0.37), C1d's
 safety 0.8, the wear elasticities 0.51 and 0.84, the forecast availability of 7 h. They were measured under the
 round-1 rules (g_ref on C3b with the over-sized reserve); re-measuring them needs the development protocols again.

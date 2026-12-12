@@ -107,3 +107,25 @@ def test_optimum_skips_missing_capacities():
             for k, a in ((2.5, np.nan), (10.0, 3000.0))]
     o = ev.NpvTable(pd.DataFrame(rows)).optimum(100.0).iloc[0]
     assert o["k_opt"] == 10.0 and o["npv_opt"] == pytest.approx(2000.0)
+
+
+def test_capacity_fee_follows_the_import_tier():
+    """Second corrections, design 9 (URE 2026 rates, VAT added)."""
+    from rcebattery.tariffs import capacity_fee_yearly
+
+    assert capacity_fee_yearly(499.0) == pytest.approx(12 * 4.29 * 1.23)
+    assert capacity_fee_yearly(500.0) == pytest.approx(12 * 10.31 * 1.23)
+    assert capacity_fee_yearly(1200.0) == pytest.approx(12 * 10.31 * 1.23)
+    assert capacity_fee_yearly(1200.5) == pytest.approx(12 * 17.18 * 1.23)
+    assert capacity_fee_yearly(2800.0) == pytest.approx(12 * 17.18 * 1.23)
+    assert capacity_fee_yearly(2801.0) == pytest.approx(12 * 24.05 * 1.23)
+
+
+def test_steady_state_bill_includes_the_capacity_fee():
+    from rcebattery.tariffs import capacity_fee_yearly
+
+    idx = pd.date_range("2025-12-01", "2026-11-30 23:45", freq="15min", tz="Europe/Warsaw")
+    g = pd.DataFrame({"import_kwh": 0.05, "export_kwh": 0.0}, index=idx)  # 1,752 kWh a year
+    ss = ev.steady_state(g, pd.Series(0.4, index=idx), ImportTariff(0.6, 0.4), NetBillingRules())
+    assert ss["capacity_fee_pln"] == pytest.approx(capacity_fee_yearly(1752.0))
+    assert ss["cost_pln"] == pytest.approx(1752.0 * 1.0 + capacity_fee_yearly(1752.0))
