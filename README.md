@@ -28,6 +28,10 @@ H2 (quantile over point forecasts) does not; H3 (pricing ageing shrinks the opti
 ageing is at least 30 % of fade) holds under the headline model; H5 (negative 10-year NPV at the median price) holds;
 H6 (pricing calendar ageing in the plan pays) holds, but only by 27 PLN a year.
 
+![Break-even battery price per household](results/c1d/break_even.png)
+
+*Break-even battery price of each household (dots) against the installed price in 2026 (grey band); headline ageing, 10 years, no subsidy.*
+
 ## How it was done
 
 - **Settlement** as in 2026: hourly balancing of import and export, export credited at max(RCE, 0) x 1.23 to a
@@ -45,15 +49,6 @@ H6 (pricing calendar ageing in the plan pays) holds, but only by 27 PLN a year.
 - [paper/draft.md](paper/draft.md): the full write-up with literature
 - [PLAN.md](PLAN.md): every design and result in time order
 - `results/`: one folder per analysis with `summary.md`; `results/review/`: reviews, corrections, before/after
-
-## Quick start
-
-```bash
-pip install -e ".[dev]"
-rcebat demo                                    # synthetic fortnight, tests the pipeline
-bash analysis/rerun_all.sh                     # every result in order (about 16 h on two cores; HTW zip in data/htw/)
-pytest && ruff check .
-```
 
 ## Data and licence
 
