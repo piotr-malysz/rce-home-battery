@@ -1,8 +1,8 @@
 """Headline numbers before and after a round of corrections. Run from the repo root with PYTHONPATH=. after the
 reruns; reads the earlier results from git (commit BEFORE) and the new ones from results/.
 
-- ``python3 analysis/before_after.py``: corrections of 2026-12-11 against c446170, results/review/before_after.md;
-- ``python3 analysis/before_after.py round2``: second corrections of 2026-12-12 against round 1 (e6fc0c6),
+- ``python3 analysis/before_after.py``: corrections of 2026-12-11 against 5d49f91, results/review/before_after.md;
+- ``python3 analysis/before_after.py round2``: second corrections of 2026-12-12 against round 1 (5862884),
   results/review/before_after_round2.md."""
 
 import io
@@ -14,9 +14,9 @@ from pathlib import Path
 import pandas as pd
 
 ROUNDS = {
-    "round1": ("c446170", Path("results/review/before_after.md"), "the corrections of 2026-12-11",
+    "round1": ("5d49f91", Path("results/review/before_after.md"), "the corrections of 2026-12-11",
                "results as published until 2026-12-11", "\"Corrections after the review, design\""),
-    "round2": ("e6fc0c6", Path("results/review/before_after_round2.md"), "the second corrections of 2026-12-12",
+    "round2": ("5862884", Path("results/review/before_after_round2.md"), "the second corrections of 2026-12-12",
                "round-1 results of 2026-12-12, 05:45", "\"Second corrections, design\""),
 }
 ROUND = sys.argv[1] if len(sys.argv) > 1 else "round1"

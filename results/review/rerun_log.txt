@@ -1,4 +1,4 @@
-=== round 2 rerun, code a149758, 2026-12-12 07:02:52
+=== round 2 rerun, code c33041a, 2026-12-12 07:02:52
 === caches moved to data/_before_round2/20261212_070252
 === 2026-12-12 07:02:52 start: backtest
 # Backtest, stage 1: C0, C1 and C* on quarter-hour RCE
@@ -327,7 +327,7 @@ h3 3/99 h03 C1
 h3 4/99 h04 C1
 h3 5/99 h05 C1
 h3 6/99 h06 C1
-=== round 2 rerun (restart with capacity charge), code 83105b2, 2026-12-12 08:45:20
+=== round 2 rerun (restart with capacity charge), code d44f523, 2026-12-12 08:45:20
 === caches moved to data/_before_round2/20261212_084520
 === 2026-12-12 08:45:20 start: backtest
 # Backtest, stage 1: C0, C1 and C* on quarter-hour RCE

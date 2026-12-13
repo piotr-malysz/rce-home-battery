@@ -1,6 +1,6 @@
 # Second review of 2026-12-12: answers to the 19 points
 
-Checked against the code at commit e6fc0c6 and, for points 5, 6, 8 and 9, by a run on the five test-sample households
+Checked against the code at commit 5862884 and, for points 5, 6, 8 and 9, by a run on the five test-sample households
 of the first review's checks (h01, h26, h40, h50, h59; PV 1.0; 10 kWh; median device; headline ageing):
 `analysis/review2_checks.py`, `results/review/checks_round2.json`.
 
@@ -39,7 +39,7 @@ as much back. The round-1 explanation through deposit values stays withdrawn.
 
 **4. The caches were new.** Before the rerun all `data/cache_*` were moved to `data/_before_review/` (2026-12-11, about
 08:50). All 698 cache files in `data/cache_*` were written after 09:11 that day, after the corrections were committed
-(49115d3). `data/dev_inputs.pkl` (08:50) equals a rebuild with the current code for all 74 households.
+(178ba57). `data/dev_inputs.pkl` (08:50) equals a rebuild with the current code for all 74 households.
 `data/htw/htw_15min_kwh.csv.gz` is the resampled HTW data, which no correction touched. The point stands as a risk:
 cache keys hold no code or configuration version, and `rerun_all.sh` clears nothing.
 

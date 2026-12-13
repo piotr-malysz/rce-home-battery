@@ -133,8 +133,8 @@ resampling, one year); 91–629 is the weekly block bootstrap (which weeks of pr
 right one for "a future year" but mixes seasons and holds the ageing fixed; stratify the blocks by season and
 report both, labelled.
 
-**19. Confirmed.** Stage 2 (6396341), C3b (cf3108b) and C4 (41f971e) committed design and results together;
-separate design commits start with H3 (bb862d9). Commit 258fe4f (12:11) cites the June 2026 midday RCE minimum,
+**19. Confirmed.** Stage 2 (bf0c656), C3b (649de44) and C4 (2315272) committed design and results together;
+separate design commits start with H3 (a67abb4). Commit 115ccc4 (12:11) cites the June 2026 midday RCE minimum,
 which is test-period data, in a design review. The draft must say which designs were committed before their runs
 and disclose this.
 

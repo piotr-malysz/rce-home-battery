@@ -372,7 +372,7 @@ The stage 2 period stays the test period. C3b is developed on other data and sco
 ## Second corrections: result (2026-12-13, 01:00)
 
 All results rerun once with the corrected pipeline (`analysis/rerun_all.sh`, 2026-12-12 08:45 to 2026-12-13 00:49,
-code 83105b2, caches moved aside first). A first start at 07:02 without design item 9 was stopped at 08:40 during H3
+code d44f523, caches moved aside first). A first start at 07:02 without design item 9 was stopped at 08:40 during H3
 (see item 9). Before and after: `results/review/before_after_round2.md`; each settlement correction on its own:
 `results/review/settlement_effect.md`. Medians, PLN/yr, 10 kWh, headline ageing; PV 1.0 [1.5].
 
@@ -407,7 +407,7 @@ code 83105b2, caches moved aside first). A first start at 07:02 without design i
 Decision of 2026-12-12, 06:45: correct the second review's points, search the sources again with both reviews in
 mind, and rerun every result. The source search found two settlement rules modelled wrongly (section "Rules
 modelled" above); they are corrected together with the review's points, and each result is scored once with the new
-code. The round-1 results stay in git (commit e6fc0c6) and are set against the new ones in
+code. The round-1 results stay in git (commit 5862884) and are set against the new ones in
 `results/review/before_after.md`. The hypotheses keep their registered wording. Sources:
 `results/review/sources_round2.md`.
 
@@ -519,7 +519,7 @@ the cloud machine restarted twice and the sweeps resumed from their caches). Bef
 Decision of 2026-12-11, 08:39: every inconsistency found in the review is corrected in the main pipeline, and all
 results are rerun. This replaces the fix plan below in one point: the consistent export floor and the marginal wear
 cost become corrections of the controllers, not new variants C3c and C3m. The results before the corrections stay
-in git (commit c446170) and are set against the new ones in `results/review/before_after.md`. Each result is scored
+in git (commit 5d49f91) and are set against the new ones in `results/review/before_after.md`. Each result is scored
 once with the corrected code; the hypotheses keep their registered wording and are re-read on the new numbers.
 
 Corrections (code, with tests in `tests/test_review_fixes.py`):
@@ -573,8 +573,8 @@ Errata to the text above (no rerun needed):
   includes heat storage and a hybrid inverter), and the call also requires capacity of at least 2 kWh per kWp of PV,
   EMS and island operation. Netting per quarter-hour was registered but not implemented: every result so far bills
   import and export gross.
-- Stage 2, C3b and C4: design and results were committed together (6396341, cf3108b, 41f971e); separate design
-  commits start with H3 (bb862d9). Commit 258fe4f used the June 2026 midday RCE minimum, test-period data, in a
+- Stage 2, C3b and C4: design and results were committed together (bf0c656, 649de44, 2315272); separate design
+  commits start with H3 (a67abb4). Commit 115ccc4 used the June 2026 midday RCE minimum, test-period data, in a
   design review.
 - C* is a perfect-foresight benchmark, not an upper bound: it oscillates between two deposit plans and keeps the
   second, which is 0-57 PLN/yr (median 47, five households) worse than its best pass.

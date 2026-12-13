@@ -1,6 +1,6 @@
 # Before and after the second corrections of 2026-12-12
 
-Before: commit e6fc0c6 (round-1 results of 2026-12-12, 05:45). After: the reruns with the corrections in PLAN.md, "Second corrections, design". Medians over households, PLN per year, headline ageing (naumann_lfp lab), median device, 10 kWh, G11.
+Before: commit 5862884 (round-1 results of 2026-12-12, 05:45). After: the reruns with the corrections in PLAN.md, "Second corrections, design". Medians over households, PLN per year, headline ageing (naumann_lfp lab), median device, 10 kWh, G11.
 
 ## Controllers
 
