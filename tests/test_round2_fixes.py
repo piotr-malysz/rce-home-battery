@@ -18,9 +18,14 @@ from rcebattery.tariffs import (
 
 
 def test_switches_are_on():
-    assert mpc.RESERVE_UNTIL_CHARGE and mpc.HOURLY_EXPORT_PRICE
+    """The corrections are the defaults (arguments since 2026-12-13, module switches before)."""
+    import inspect
+
+    params = inspect.signature(mpc.c3_mpc).parameters
+    assert params["reserve_until_charge"].default is True and params["hourly_export"].default is True
     rules = NetBillingRules()
     assert rules.netting == "hour" and rules.deposit_next_month and not rules.refund_base_includes_factor
+    assert rules.capacity_fee
 
 
 def test_balance_hourly_splits_the_net_amount_over_the_hour():

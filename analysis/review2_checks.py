@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 
 from rcebattery import evaluate as ev
-from rcebattery import mpc
 from rcebattery.controllers import Site, greedy, perfect_foresight
 from rcebattery.data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
 from rcebattery.mpc import PvForecaster, c3_mpc, previous_runs
@@ -51,10 +50,9 @@ def household(args):
     # point 5: reserve over the whole horizon (as run) against the exports before the next planned charge
     flows = {}
     for tag, flag in (("as run", False), ("until next charge", True)):
-        mpc.RESERVE_UNTIL_CHARGE = flag
-        flows[tag] = c3_mpc(d, bat, site, dev, imp.to_numpy(float), lam, wear, fc, kwp, export_floor="import")
+        flows[tag] = c3_mpc(d, bat, site, dev, imp.to_numpy(float), lam, wear, fc, kwp, export_floor="import",
+                            reserve_until_charge=flag)
         res[f"C3b, reserve {tag}"] = net(d, flows[tag], c0, tariff, rules)
-    mpc.RESERVE_UNTIL_CHARGE = False
     # point 8: battery export under the export cap while PV is curtailed; PV charging and battery export together
     f = flows["as run"].loc[win]
     both = (f["dis_exp"] > 1e-9) & (f["curt"] > 1e-9)

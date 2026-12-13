@@ -141,17 +141,12 @@ def make_battery(capacity_kwh: float, power_kw: float, pv_kwp: float, cfg: "Conf
                    soc_min=cfg.soc_min, soc_initial=cfg.soc_min)
 
 
-# Second corrections, design 9: the household capacity charge, whose tier follows the year's grid import, is part of
-# the bill. False leaves it out, as in round 1.
-CAPACITY_FEE_TIERS = True
-
-
 def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules: NetBillingRules,
                  years: int = 3) -> dict:
     """Yearly bill in steady state: the meter flows and prices of one year repeated ``years`` times; the last year's
     cash (refunds included) is the cost. Also the marginal deposit value by calendar month, from the last 12 lots
     that expired inside the bill (with the deposit assigned in the next month, the second year's last lot expires
-    only after the third year)."""
+    only after the third year). The capacity charge by import tier is added when ``rules.capacity_fee``."""
     parts, prices = [], []
     for k in range(years):  # by calendar years, in UTC (review of 2026-12-11, Q32: 730 days put 2028 a day early)
         parts.append(grid.set_axis(_add_years(grid.index, k)))
@@ -170,7 +165,7 @@ def steady_state(grid: pd.DataFrame, rce: pd.Series, tariff: ImportTariff, rules
     lam_m = marginal_deposit_value(bill, rules).loc[lots.index]
     credited = float(last["deposit_credit"].sum())
     settled = balance_hourly(grid) if rules.netting == "hour" else grid
-    fee = capacity_fee_yearly(float(settled["import_kwh"].sum())) if CAPACITY_FEE_TIERS else 0.0
+    fee = capacity_fee_yearly(float(settled["import_kwh"].sum())) if rules.capacity_fee else 0.0
     return {"cost_pln": float(last["cash_paid"].sum()) + fee, "capacity_fee_pln": fee,
             "refund_pln": float(last["refund"].sum()),
             "forfeited_pln": float(last["forfeited"].sum()), "deposit_credit_pln": credited,
@@ -224,18 +219,18 @@ def _dev_inputs() -> dict:
     return pickle.loads(DEV_INPUTS.read_bytes())
 
 
-def causal_lambda(name: str, kwp: float, battery: Battery, tariff_name: str = "G11", spread: float = 1.0
-                  ) -> pd.Series:
+def causal_lambda(name: str, kwp: float, battery: Battery, tariff_name: str = "G11", spread: float = 1.0,
+                  rules: NetBillingRules | None = None) -> pd.Series:
     """Marginal deposit value by calendar month that a household learns before the scored year: C1's ledger, in
     steady state, on the development year (``DEV_REPORT``: same household, PV size, battery and tariff, that year's
-    weather and RCE, the spread scaled by ``spread`` as in the scenario). Replaces the scored year's own C1 ledger,
-    which the causal controllers used before 2026-12-11."""
+    weather and RCE, the spread scaled by ``spread`` as in the scenario), under ``rules`` (default: the rules of the
+    main run). Replaces the scored year's own C1 ledger, which the causal controllers used before 2026-12-11."""
     dv = _dev_inputs()[name]
     price = dv["rce"] if spread == 1.0 else compress_spread(dv["rce"], spread)
     d = dv.assign(pv_kwh=dv["pv_kwh"] * kwp, rce=price)
     flows = greedy(d, battery, Site(export_cap_kw=kwp), DEVICES[EVAL_DEVICE])
-    return _score(d, flows, make_tariff(tariff_name, price), NetBillingRules(), DEV_REPORT)["_lambda_by_month"] \
-        .fillna(1.0)
+    rules = NetBillingRules() if rules is None else rules
+    return _score(d, flows, make_tariff(tariff_name, price), rules, DEV_REPORT)["_lambda_by_month"].fillna(1.0)
 
 
 # --- C*: deposit values iterated on its own ledger (review of 2026-12-11, Q8) -------------------------------------------
@@ -245,12 +240,13 @@ CSTAR_PASSES = 5
 
 def cstar_plan(d: pd.DataFrame, battery: Battery, site: Site, imp_s: pd.Series, lam0: pd.Series,
                tariff: ImportTariff, rules: NetBillingRules, wear: float, battery_export: bool = True,
-               passes: int = CSTAR_PASSES, cfg: "Config | None" = None) -> tuple[pd.DataFrame, pd.Series]:
+               passes: int = CSTAR_PASSES, cfg: "Config | None" = None,
+               cap_deficit: bool = True) -> tuple[pd.DataFrame, pd.Series]:
     """The perfect-foresight plan with exports valued at lambda_m x 1.23 x the hour's mean of max(RCE, 0) (hourly
     balancing), lambda_m re-read from each plan's own steady-state ledger. The iteration can cycle between plans, so
     up to ``passes`` plans are made (stopping when a deposit-value set repeats) and the one with the lowest bill plus
     headline ageing cost on the median device is kept (second review, point 6: was the bill alone). Returns that plan
-    and the deposit values it was made with."""
+    and the deposit values it was made with. ``cap_deficit``: the LP hull of ``controllers._lp_window``."""
     cfg = cfg or Config()
     full_value = (hourly_export_price(d["rce"]) if rules.netting == "hour" else np.maximum(d["rce"], 0.0)) \
         * rules.correction_factor
@@ -261,7 +257,8 @@ def cstar_plan(d: pd.DataFrame, battery: Battery, site: Site, imp_s: pd.Series, 
     lam, tried, best = lam0.fillna(1.0), [], None
     for _ in range(passes):
         price = pd.Series(lam.reindex(month_of).fillna(1.0).to_numpy(), index=d.index) * full_value
-        plan = perfect_foresight(d, battery, site, imp_s, price, wear_cost_per_kwh=wear, battery_export=battery_export)
+        plan = perfect_foresight(d, battery, site, imp_s, price, wear_cost_per_kwh=wear, battery_export=battery_export,
+                                 cap_deficit=cap_deficit)
         flows = execute(d, plan, battery, site, DEVICES[EVAL_DEVICE])
         sc = _score(d, flows, tariff, rules)
         soc0 = float(flows["soc"].iloc[first - 1]) / cap if first > 0 else cfg.soc_min
@@ -600,7 +597,8 @@ def run_household_stage2(name: str, df: pd.DataFrame, pv_forecast, cfg: Config =
         add("C0", "-", no_battery(d, site))
         add("C1", EVAL_DEVICE, greedy(d, battery, site, DEVICES[EVAL_DEVICE]))
         lam_m = causal_lambda(name, kwp, battery)
-        value = lam_m.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1] * 1.23 * hourly_export_price(d["rce"])
+        value = (lam_m.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1] * rules.correction_factor
+                 * hourly_export_price(d["rce"]))
         for dev_name, dev in DEVICES.items():
             add("C2", dev_name, c2_rule(d, battery, site, dev, value.to_numpy(), threshold),
                 {"threshold": threshold})
@@ -858,13 +856,16 @@ registered in PLAN.md, then run once on the stage 2 test sample ({len(sample)} h
 # --- C4: quantile forecasts, scored once; H1 and H2 with a weekly block bootstrap -------------------------------------
 
 def _weekly_value(d: pd.DataFrame, flows: pd.DataFrame, lam_by_month: pd.Series, import_price: np.ndarray,
-                  win: np.ndarray) -> np.ndarray:
+                  win: np.ndarray, rules: NetBillingRules) -> np.ndarray:
     """Linearised bill value per week of the report window: exports at the month's marginal deposit value, imports at
-    the import price (PLN, higher is better). Weeks are 7-day blocks from the window's first day."""
-    g = balance_hourly(grid_flows(flows))  # hourly balancing (second corrections, design 3)
+    the import price (PLN, higher is better), netted and valued as ``rules`` settle them. Weeks are 7-day blocks from
+    the window's first day."""
+    hourly = rules.netting == "hour"  # hourly balancing (second corrections, design 3)
+    g = balance_hourly(grid_flows(flows)) if hourly else grid_flows(flows)
     month = d.index.tz_convert(TZ).month.to_numpy()
     lam = lam_by_month.reindex(range(1, 13)).fillna(1.0).to_numpy()[month - 1]
-    v = (g["export_kwh"].to_numpy() * lam * 1.23 * hourly_export_price(d["rce"]).to_numpy()
+    price = hourly_export_price(d["rce"]) if hourly else np.maximum(d["rce"], 0.0)
+    v = (g["export_kwh"].to_numpy() * lam * rules.correction_factor * price.to_numpy()
          - g["import_kwh"].to_numpy() * import_price)[win]
     week = np.arange(v.size) // (7 * 96)
     return np.bincount(week, weights=v)
@@ -897,7 +898,7 @@ def run_household_c4(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
             lam_m = sc.pop("_lambda_by_month")
             runs.append({**base, "controller": label, "device": EVAL_DEVICE if label != "C0" else "-", **sc})
             weekly.append({**base, "controller": label,
-                           "weeks": _weekly_value(d, flows, lam_m, imp_p, win).round(4).tolist()})
+                           "weeks": _weekly_value(d, flows, lam_m, imp_p, win, rules).round(4).tolist()})
             if label != "C0":
                 soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh if first > 0 else cfg.soc_min
                 combos = ALL_COMBOS if label in ("C3b", "C4") else NAUMANN_COMBOS
@@ -1086,7 +1087,7 @@ def run_household_c5(name: str, df: pd.DataFrame, pv_forecast, options: dict, cf
             lam_m = sc.pop("_lambda_by_month")
             runs.append({**base, "controller": label, "device": EVAL_DEVICE if label != "C0" else "-", **sc})
             weekly.append({**base, "controller": label,
-                           "weeks": _weekly_value(d, flows, lam_m, imp_p, win).round(4).tolist()})
+                           "weeks": _weekly_value(d, flows, lam_m, imp_p, win, rules).round(4).tolist()})
             if label != "C0":
                 soc0 = float(flows["soc"].iloc[first - 1]) / battery.capacity_kwh if first > 0 else cfg.soc_min
                 ageing.extend({**base, "controller": label, "device": EVAL_DEVICE, **r}
@@ -1628,14 +1629,27 @@ def _job_h3(args):
     return name, controller, run_household_h3(args[0], args[1], args[3], controller, args[4])
 
 
-def code_fingerprint() -> str:
-    """SHA-256 (first 16 hex digits) of the package's source files: any change to the code changes it."""
-    import hashlib
+SOLVER_PACKAGES = ("highspy", "scipy")  # the LP solver paths of ``controllers.solve_lp``
 
+
+def code_fingerprint(package: Path | None = None) -> str:
+    """SHA-256 (first 16 hex digits) of the package's source files and the LP solvers' versions: any change to the
+    code or the solvers changes it. Subpackages count: the vendored BLAST-Lite models in ``_blast`` age every run
+    (before 2026-12-13 only the top-level files were hashed)."""
+    import hashlib
+    from importlib.metadata import PackageNotFoundError, version
+
+    root = Path(__file__).parent if package is None else Path(package)
     h = hashlib.sha256()
-    for f in sorted(Path(__file__).parent.glob("*.py")):
-        h.update(f.name.encode())
+    for f in sorted(root.rglob("*.py")):
+        h.update(f.relative_to(root).as_posix().encode())
         h.update(f.read_bytes())
+    for name in SOLVER_PACKAGES:
+        try:
+            v = version(name)
+        except PackageNotFoundError:
+            v = "absent"
+        h.update(f"{name}=={v}".encode())
     return h.hexdigest()[:16]
 
 
@@ -1929,9 +1943,9 @@ def compress_spread(rce: pd.Series, factor: float) -> pd.Series:
     return mean + factor * (rce - mean)
 
 
-def _cstar(d, battery, site, imp_p, lam_c1, tariff, rules, wear, month_of):
+def _cstar(d, battery, site, imp_p, lam_c1, tariff, rules, wear, month_of, cap_deficit: bool = True):
     """C* as in stage 1 (``cstar_plan``, starting from C1's ledger), executed on the median device."""
-    plan, _ = cstar_plan(d, battery, site, imp_p, lam_c1, tariff, rules, wear)
+    plan, _ = cstar_plan(d, battery, site, imp_p, lam_c1, tariff, rules, wear, cap_deficit=cap_deficit)
     return execute(d, plan, battery, site, DEVICES[EVAL_DEVICE])
 
 

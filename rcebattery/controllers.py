@@ -131,6 +131,7 @@ def _lp_window(
     dis_exp_max: np.ndarray | None = None,
     build_only: bool = False,
     calendar_lines: list[tuple[float, float]] | None = None,
+    cap_deficit: bool = True,
 ):
     """Solve one window. Variables per step, in FLOW_COLUMNS order (built with array operations).
 
@@ -138,7 +139,12 @@ def _lp_window(
     caps battery export per step (kWh), e.g. zero where exporting is not allowed. ``calendar_lines`` = [(a, b), ...]
     adds a convex cost of holding energy, max_j (a_j + b_j soc) PLN per step, through one extra variable per step
     (``ageing.calendar_cost_lines``). ``build_only`` returns the LP (c, a_eq, b_eq, a_ub, b_ub, lower, upper)
-    instead of solving it, for stacking scenarios (without calendar lines only)."""
+    instead of solving it, for stacking scenarios (without calendar lines only).
+
+    ``cap_deficit`` (review of 2026-12-11, question 1): with a house deficit d above the battery's energy per step P,
+    the hull row d x dis_exp <= (P - d) x dis_load forces dis_load = 0, so the plan never let the battery serve a
+    house that needs more than its power. True caps d at P, the intended hull; False reproduces the results before
+    2026-12-11 (until 2026-12-13 the module switch ``CAP_DEFICIT_IN_HULL``)."""
     n = len(pv)
     k = len(FLOW_COLUMNS)
     PV_LOAD, PV_CH, PV_EXP, CURT, DIS_LOAD, DIS_EXP, IMP, GRID_CH, SOC = range(k)
@@ -177,7 +183,7 @@ def _lp_window(
     # with d the house deficit and P the battery's energy per step (no export once d >= P).
     deficit = load - np.minimum(pv, load)
     p_bat = battery.power_kw * STEP_HOURS
-    if CAP_DEFICIT_IN_HULL:  # review 2026-12-11, Q1: a deficit above the battery's power must not stop discharge
+    if cap_deficit:  # review 2026-12-11, Q1: a deficit above the battery's power must not stop discharge
         deficit = np.minimum(deficit, p_bat)
     ub = [block(4 * t, [(PV_EXP, 1.0), (DIS_EXP, 1.0)]),
           block(4 * t + 1, [(PV_CH, 1.0), (GRID_CH, 1.0)]),
@@ -207,15 +213,6 @@ def _lp_window(
     if build_only:
         return lp
     return solve_lp(*lp).reshape(n, k)
-
-
-# Review of 2026-12-11, question 1: with d > P the hull row d x dis_exp <= (P - d) x dis_load forces dis_load = 0, so
-# the plan never let the battery serve a house that needs more than its power (results before 2026-12-11). True caps
-# d at P, the intended hull; False reproduces the earlier results.
-CAP_DEFICIT_IN_HULL = True
-# Review of 2026-12-11, questions 10-11: the meter nets import and export within each quarter-hour (PLAN.md, "Rules
-# modelled", main run). False books both gross, as the results before 2026-12-11 did.
-NET_PER_STEP = True
 
 
 def _with_calendar(lp, n: int, k: int, soc_col: int, lines: list[tuple[float, float]]):
@@ -293,9 +290,10 @@ def perfect_foresight(
     wear_cost_per_kwh: float = 0.0,
     lookahead_days: int = 1,
     battery_export: bool = True,
+    cap_deficit: bool = True,
 ) -> pd.DataFrame:
     """C*: linear programme with known prices, PV and load (``battery_export=False`` forbids exporting from the
-    battery, e.g. when it may charge from the grid).
+    battery, e.g. when it may charge from the grid; ``cap_deficit`` as in ``_lp_window``).
 
     Solved day by day over the day plus ``lookahead_days``; only the first day is kept. ``export_price`` is the
     marginal value of a kWh fed in, normally max(RCE, 0) x 1.23, which treats the deposit as fully usable.
@@ -327,6 +325,7 @@ def perfect_foresight(
             e0,
             wear_cost_per_kwh,
             dis_exp_max=None if battery_export else np.zeros(int(mask.sum())),
+            cap_deficit=cap_deficit,
         )[:keep]
         parts.append(x)
         e0 = float(x[-1, -1])
@@ -334,14 +333,15 @@ def perfect_foresight(
     return out.clip(lower=0.0)
 
 
-def grid_flows(flows: pd.DataFrame, net: bool | None = None) -> pd.DataFrame:
+def grid_flows(flows: pd.DataFrame, net: bool = True) -> pd.DataFrame:
     """Meter view of a flow table: energy imported and exported per step (standby, if modelled, is imported). With
-    ``net`` (default ``NET_PER_STEP``) import and export within a step offset each other, as on a meter that nets
-    per quarter-hour."""
+    ``net`` import and export within a step offset each other, as on a meter that nets per quarter-hour (review of
+    2026-12-11, questions 10-11); ``net=False`` books both gross, as the results before 2026-12-11 did (until
+    2026-12-13 the default came from the module switch ``NET_PER_STEP``)."""
     standby = flows["standby"] if "standby" in flows else 0.0
     imp = flows["imp"] + flows["grid_ch"] + standby
     exp = flows["pv_exp"] + flows["dis_exp"]
-    if NET_PER_STEP if net is None else net:
+    if net:
         both = np.minimum(imp, exp)
         imp, exp = imp - both, exp - both
     return pd.DataFrame({"import_kwh": imp, "export_kwh": exp}, index=flows.index)

@@ -5,7 +5,6 @@ month, no capacity charge), hourly balancing only, next-month deposit only, capa
 (round 2). The planners' export price follows the netting (hourly mean under hourly balancing); deposit values are
 re-learnt under each settlement. The MPC reserve fix is on throughout. Run from the repo root with PYTHONPATH=.; writes results/review/settlement_effect.json and .md."""
 
-import functools
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -15,7 +14,6 @@ import numpy as np
 import pandas as pd
 
 from rcebattery import evaluate as ev
-from rcebattery import mpc
 from rcebattery.controllers import Site, greedy
 from rcebattery.data import CACHE, hold_steps, htw_households, open_meteo_tilted, pv_from_weather, rce
 from rcebattery.mpc import PvForecaster, c3_mpc, previous_runs
@@ -58,20 +56,18 @@ def household(args):
     c0_flows, c1_flows = ev.no_battery(d, site), greedy(d, bat, site, dev)
     res = {"household": name, "pv_kwp": kwp}
     for label, (netting, next_month, fee) in VARIANTS.items():
-        rules = NetBillingRules(netting=netting, deposit_next_month=next_month)
-        ev.CAPACITY_FEE_TIERS = fee
-        ev.NetBillingRules = functools.partial(NetBillingRules, netting=netting, deposit_next_month=next_month)
-        mpc.HOURLY_EXPORT_PRICE = netting == "hour"
+        # the settlement travels as arguments (until 2026-12-13 as module switches set in the worker)
+        rules = NetBillingRules(netting=netting, deposit_next_month=next_month, capacity_fee=fee)
         c0 = ev._score(d, c0_flows, tariff, rules)["cost_pln"]
-        lam = ev.causal_lambda(name, kwp, bat)  # C1's development-year ledger under this settlement
-        c3b = c3_mpc(d, bat, site, dev, imp.to_numpy(float), lam, wear, fc, kwp, export_floor="import")
+        lam = ev.causal_lambda(name, kwp, bat, rules=rules)  # C1's development-year ledger under this settlement
+        c3b = c3_mpc(d, bat, site, dev, imp.to_numpy(float), lam, wear, fc, kwp, export_floor="import",
+                     hourly_export=netting == "hour")
         lam_c1 = ev._score(d, c1_flows, tariff, rules)["_lambda_by_month"]
         plan, _ = ev.cstar_plan(d, bat, site, imp, lam_c1, tariff, rules, wear, cfg=CFG)
         star = execute(d, plan, bat, site, dev)
         res[label] = {"C0": net(d, c0_flows, c0, tariff, rules, cap=0.0), "C1": net(d, c1_flows, c0, tariff, rules),
                       "C3b": net(d, c3b, c0, tariff, rules), "C*": net(d, star, c0, tariff, rules),
                       "lambda below 1 (months, C1 dev year)": int((lam < 1).sum())}
-    ev.NetBillingRules, mpc.HOURLY_EXPORT_PRICE, ev.CAPACITY_FEE_TIERS = NetBillingRules, True, True
     return res
 
 

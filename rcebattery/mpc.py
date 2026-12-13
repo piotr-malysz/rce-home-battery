@@ -158,11 +158,11 @@ def load_quantile_profiles(load: np.ndarray, day: np.ndarray, slot: np.ndarray, 
 
 
 def _scenario_plan(pvs, loads, weights, import_price, export_value, battery, site, e0, wear, terminal_value,
-                   cap_exp, couple_step):
+                   cap_exp, couple_step, cap_deficit: bool = True):
     """Stochastic LP: one copy of the window per scenario, costs weighted, sharing the SoC at ``couple_step`` (the
     end of the hour about to be executed). Returns scenarios x steps x FLOW_COLUMNS."""
     lps = [_lp_window(pv, ld, import_price, export_value, battery, site, e0, wear, terminal_value, cap_exp,
-                      build_only=True) for pv, ld in zip(pvs, loads)]
+                      build_only=True, cap_deficit=cap_deficit) for pv, ld in zip(pvs, loads)]
     k = len(FLOW_COLUMNS)
     n_var = lps[0][0].size
     n_sc = len(lps)
@@ -234,14 +234,6 @@ class DynamicImport:
 
 
 NOWCAST_STEPS = 8  # two hours of measured PV
-# Second review (2026-12-12), point 5: the reserve held back for planned battery exports counted every export to the
-# end of the horizon, including energy the plan only charges later. True counts the exports before the next planned
-# charge (second corrections, design 4). False reproduces the round-1 results of 2026-12-12.
-RESERVE_UNTIL_CHARGE = True
-# Second corrections, design 3: under hourly balancing a kWh exported in any quarter of a net-export hour is worth the
-# hour's mean of max(RCE, 0); the plan's export value and the rule "charge from PV when export earns nothing" use it.
-# False uses each quarter's own max(RCE, 0) (round 1).
-HOURLY_EXPORT_PRICE = True
 NOWCAST_FADE_STEPS = 16  # the correction fades out over four hours
 
 
@@ -250,7 +242,8 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
            replan_steps: int = 4, correction_factor: float = 1.23, terminal_value: float = 0.0,
            export_floor: float | None = None, nowcast: bool = False, pv_quantile: float | None = None,
            load_quantile: float | None = None, scenarios: tuple | None = None,
-           import_from_price=None, calendar_lines: list | None = None, charge_free: bool = True) -> pd.DataFrame:
+           import_from_price=None, calendar_lines: list | None = None, charge_free: bool = True,
+           reserve_until_charge: bool = True, hourly_export: bool = True, cap_deficit: bool = True) -> pd.DataFrame:
     """C3: re-plan every ``replan_steps`` with forecasts, run each plan on the device in modes (module docstring).
 
     Tariff options: ``import_from_price`` (e.g. ``DynamicImport``) turns the plan's price guess into the import price
@@ -270,10 +263,20 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
 
     C5 options: ``calendar_lines`` adds the calendar ageing cost of holding energy to the plan
     (``ageing.calendar_cost_lines``); ``charge_free=False`` drops the execution rule that charges from PV whenever
-    RCE <= 0, so charging follows the plan (or a SoC behind it)."""
+    RCE <= 0, so charging follows the plan (or a SoC behind it).
+
+    Corrections, each True as run since and False as run before (until 2026-12-13 module switches of the same names
+    in capitals; ``hourly_export`` was ``HOURLY_EXPORT_PRICE``):
+    ``reserve_until_charge`` (second review of 2026-12-12, point 5; second corrections, design 4): the reserve held
+    back for planned battery exports counts only the exports before the plan's next charge; False counts every export
+    to the end of the horizon, including energy the plan only charges later (the round-1 results of 2026-12-12).
+    ``hourly_export`` (second corrections, design 3): under hourly balancing a kWh exported in any quarter of a
+    net-export hour is worth the hour's mean of max(RCE, 0), and the plan's export value and the rule "charge from PV
+    when export earns nothing" use it; False uses each quarter's own max(RCE, 0) (round 1).
+    ``cap_deficit``: the LP hull of ``controllers._lp_window``."""
     _check_inputs(df)
     pv, load, rce = (df[c].to_numpy(float) for c in ("pv_kwh", "load_kwh", "rce"))
-    rce_exp = (hourly_export_price(df["rce"]).to_numpy(float) if HOURLY_EXPORT_PRICE else np.maximum(rce, 0.0))
+    rce_exp = (hourly_export_price(df["rce"]).to_numpy(float) if hourly_export else np.maximum(rce, 0.0))
     n = len(df)
     day, slot, hour = _local_days(df.index)
     month = df.index.tz_convert(TZ).month.to_numpy()
@@ -331,7 +334,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             try:
                 plans = _scenario_plan(pvs, loads, [w for w, _, _ in scenarios], imp_plan, export_value,
                                        battery, site, e_now, wear_cost_per_kwh, terminal_value, cap_exp,
-                                       min(replan_steps, len(steps)) - 1)
+                                       min(replan_steps, len(steps)) - 1, cap_deficit=cap_deficit)
                 plan, pv_f, load_f = plans[main], pvs[main], loads[main]
             except RuntimeError:  # solver failure: plan this hour on the point forecasts, and count it
                 fallbacks += 1
@@ -341,7 +344,8 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
             if load_quantile is not None:
                 load_f = load_q[load_quantile][d0, slot[steps]]
             plan = _lp_window(pv_f, load_f, imp_plan, export_value, battery, site, e_now,
-                              wear_cost_per_kwh, terminal_value, cap_exp, calendar_lines=calendar_lines)
+                              wear_cost_per_kwh, terminal_value, cap_exp, calendar_lines=calendar_lines,
+                              cap_deficit=cap_deficit)
         planned_deficit = load_f - np.minimum(pv_f, load_f)
         for j in range(min(replan_steps, end - t0)):
             t = t0 + j
@@ -357,7 +361,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
                 e += grid_ch * device.eta_charge
             cover = p[DIS_LOAD] > 1e-6 or planned_deficit[j] <= 1e-6
             later = plan[j + 1:]
-            if RESERVE_UNTIL_CHARGE:  # only the exports planned before the plan charges again
+            if reserve_until_charge:  # only the exports planned before the plan charges again
                 charging = np.flatnonzero(later[:, PV_CH] + later[:, GRID_CH] > 1e-6)
                 later = later[: charging[0]] if charging.size else later
             reserve = battery.e_min + later[:, DIS_EXP].sum() / battery.eta_discharge

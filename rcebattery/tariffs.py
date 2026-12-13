@@ -23,7 +23,10 @@ import pandas as pd
 class NetBillingRules:
     """``netting``: "hour" balances import and export over each clock hour (the sellers' rule); "step" per quarter-hour
     (round 1). ``deposit_next_month``: a month's credit is usable from the next month for ``deposit_months`` months
-    (the rule); False makes it usable from the export month itself (round 1)."""
+    (the rule); False makes it usable from the export month itself (round 1). ``capacity_fee``: the yearly bill
+    includes the household capacity charge by import tier (``capacity_fee_yearly``; second corrections, design 9),
+    added by ``evaluate.steady_state``, not by ``settle``; False leaves it out (round 1; until 2026-12-13 the module
+    switch ``evaluate.CAPACITY_FEE_TIERS``)."""
 
     correction_factor: float = 1.23
     deposit_months: int = 12
@@ -31,6 +34,7 @@ class NetBillingRules:
     refund_base_includes_factor: bool = False
     netting: str = "hour"
     deposit_next_month: bool = True
+    capacity_fee: bool = True
 
 
 @dataclass(frozen=True)

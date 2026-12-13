@@ -113,13 +113,11 @@ def _household(name, df, fc):
         sc = _bill(d, c1, tariff, rules)
         lam = sc["lambda_by_month"].fillna(1.0)
         res[f"C1 {cap:g}"] = _net(d, c1, cap, c0_cost, tariff, rules)
-        hull_flag = controllers.CAP_DEFICIT_IN_HULL  # restored below (second review, point 2)
-        for fixed in (False, True):
-            controllers.CAP_DEFICIT_IN_HULL = fixed
+        for fixed in (False, True):  # the LP hull as run before 2026-12-11 and as fixed (question 1)
             tag = "fixed" if fixed else "as run"
-            star = ev._cstar(d, bat, site, imp_p, lam, tariff, rules, wear, month_of)
+            star = ev._cstar(d, bat, site, imp_p, lam, tariff, rules, wear, month_of, cap_deficit=fixed)
             res[f"C* {cap:g} {tag}"] = _net(d, star, cap, c0_cost, tariff, rules)
-            c3b = c3_mpc(d, bat, site, dev, imp_p.to_numpy(float), lam, wear, fc, kwp,
+            c3b = c3_mpc(d, bat, site, dev, imp_p.to_numpy(float), lam, wear, fc, kwp, cap_deficit=fixed,
                          **ev.c5_options({}, CFG))
             res[f"C3b {cap:g} {tag}"] = _net(d, c3b, cap, c0_cost, tariff, rules)
             if cap == 10.0 and not fixed:
@@ -135,7 +133,6 @@ def _household(name, df, fc):
                                                          - _bill(d, fl, tariff, rules, net=True)["cost_pln"]),
                         "standby kWh while PV exports": float(stby[pvx].sum()),
                         "standby kWh": float(stby.sum())}
-        controllers.CAP_DEFICIT_IN_HULL = hull_flag
     # Q8: does C*'s deposit iteration settle within two plans? (10 kWh, as run)
     bat = Battery(capacity_kwh=10.0, power_kw=5.0, soc_min=CFG.soc_min, soc_initial=CFG.soc_min)
     lam = _bill(d, greedy(d, bat, site, dev), tariff, rules)["lambda_by_month"].fillna(1.0)
