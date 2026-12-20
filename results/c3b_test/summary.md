@@ -1,7 +1,7 @@
 # C3b on the test period (scored once)
 
 C3b = C3 with export_floor=import; deposit learning: c1. Chosen on the development run (results/c3_dev) by the rule
-registered in PLAN.md, then run once on the stage 2 test sample (25 households, 2025-12-01 to
+fixed beforehand, then run once on the stage 2 test sample (25 households, 2025-12-01 to
 2026-11-30), median device, headline ageing. C1 and C* from stage 1, C2 and C3 from stage 2.
 
 ## PV 1 kWp per MWh of annual load

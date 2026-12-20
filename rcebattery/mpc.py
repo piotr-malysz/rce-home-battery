@@ -1,6 +1,6 @@
-"""Causal controllers: C2 (price rule) and C3 (model-predictive control on forecasts). PLAN.md, "Controllers".
+"""Causal controllers: C2 (price rule) and C3 (model-predictive control on forecasts).
 
-Information available at a decision taken at time t (PLAN.md, "Information timing"):
+Information available at a decision taken at time t:
 - RCE of the current day; RCE of the next day from 15:00 local time, before that a persistence forecast (the current
   day's prices at the same clock time);
 - PV: archived Open-Meteo forecasts of plane-of-array irradiance and air temperature (Previous Runs API), each value
@@ -251,7 +251,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
     to its planned import price (before 2026-12-11: plus ``wear_cost_per_kwh``); a site with ``allow_grid_charging`` executes the plan's
     grid charging.
 
-    Options (all off reproduces the registered C3): ``terminal_value`` credits energy left at the end of the horizon
+    Options (all off reproduces the original C3): ``terminal_value`` credits energy left at the end of the horizon
     (PLN per kWh); ``export_floor`` allows battery export only in steps whose export value reaches it; ``nowcast``
     scales the next hours of the PV forecast by the ratio of measured to forecast PV over the last two hours
     (clipped to 0.3-2), fading to no correction over four hours.
@@ -384,7 +384,7 @@ def c3_mpc(df: pd.DataFrame, battery: Battery, site: Site, device, import_price:
 
 def c1_delayed(df: pd.DataFrame, battery: Battery, site: Site, device, pv_forecast: PvForecaster, kwp: float,
                safety: float = 0.8, replan_steps: int = 4) -> pd.DataFrame:
-    """C1d: C1 on the device with forecast-based delayed charging (PLAN.md, "C5"; after Angenendt et al. 2018).
+    """C1d: C1 on the device with forecast-based delayed charging (after Angenendt et al. 2018).
 
     PV surplus charges the battery only once ``safety`` x the forecast PV surplus left in the local day (from the
     current step on) no longer exceeds the room left in the battery (in kWh of PV); otherwise the surplus is exported

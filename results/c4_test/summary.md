@@ -1,13 +1,13 @@
 # C4 on the test period (scored once): H1 and H2
 
 C4 = C3b planned on quantile forecasts (export_floor=import, pv_quantile=0.25, load_quantile=0.75); chosen on the development run (results/c4_dev) by the rule
-registered in PLAN.md, run once on the stage 2 test sample (25 households, 2025-12-01 to 2026-11-30),
+fixed beforehand, run once on the stage 2 test sample (25 households, 2025-12-01 to 2026-11-30),
 median device, headline ageing (naumann_lfp, lab). C1 and C3b rerun alongside for the weekly series; C3
 from stage 2 and C* from stage 1.
 
 - **H1** (C4 earns more net value than C1): weekly block bootstrap, 53 one-week blocks drawn within their season and
   jointly for all households, 2 000 replicates, interval of the median over households.
-- **H2** (C4 beats C3): against the registered C3 (interval from resampling households, since its weekly series were
+- **H2** (C4 beats C3): against the original C3 (interval from resampling households, since its weekly series were
   not kept) and against C3b, the same controller on point forecasts (weekly bootstrap).
 
 ## PV 1 kWp per MWh of annual load

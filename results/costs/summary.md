@@ -1,6 +1,6 @@
 # Cost scenarios
 
-Design registered in PLAN.md ("Cost scenarios, design") before the run. Installed cost F + v K (gross PLN): low F 2 000,
+Design fixed before the run. Installed cost F + v K (gross PLN): low F 2 000,
 v 700; median F 8 000, v 1 400; high F 8 000, v 2 400 (10 kWh: 9 000 / 22 000 / 32 000). Central finance: 5 % real,
 10 years, battery replaced below 80 % state of health at v falling 3 % a year, no residual value (the 15-year variant
 credits it). PME2: 30 % of cost, at most 800 PLN/kWh and 16 000 PLN, only from 10 kWh and 2 kWh per kWp.

@@ -1,4 +1,4 @@
-"""Backtest, stage 1: C0, C1 and C* on quarter-hour RCE (PLAN.md, "Evaluation").
+"""Backtest, stage 1: C0, C1 and C* on quarter-hour RCE.
 
 Period 2025-10-01 to 2026-11-30 (Europe/Warsaw). Results are reported for the 12 months 2025-12-01 to 2026-11-30;
 October and November 2025 are warm-up for the deposit ledger and the battery.
@@ -23,7 +23,7 @@ Controllers, all scored on the same plant and ageing models:
   each device. Three marginal ageing costs in the objective: none (``Cstar_0``), the headline model's (``Cstar_head``,
   naumann_lfp lab) and the highest of the field check (``Cstar_high``, lfp_250ah field). A benchmark, not a bound.
 
-Corrections of 2026-12-11 (PLAN.md, "Corrections after the review, design"): battery power at most 2.2 x PV power,
+Corrections of 2026-12-11: battery power at most 2.2 x PV power,
 PME2 only from 10 kWh and 2 kWh per kWp, steady state by calendar years. Second corrections of 2026-12-12 ("Second
 corrections, design"): hourly balancing, deposit from the next month, capacity charge tiers, C* passes by bill plus
 ageing, the MPC reserve up to the next planned charge.
@@ -559,7 +559,7 @@ def run_household_stage2(name: str, df: pd.DataFrame, pv_forecast, cfg: Config =
     """C2 (every device) and C3 (median device) with the stage 1 scoring; C0 is rerun as the saving reference and
     C1 on the median device for the deposit values the causal controllers learn from.
 
-    Deposit values: causal, from C1's ledger on the development year (``causal_lambda``). The registered second pass
+    Deposit values: causal, from C1's ledger on the development year (``causal_lambda``). The second pass
     of C3 on ``C3_naive``'s own ledger used the scored year and is dropped (review of 2026-12-11, Q13): C3 is
     ``C3_naive``. C2's threshold is the import price; the wear of discharging is paid either way (Q6)."""
     from .mpc import c2_rule, c3_mpc
@@ -722,7 +722,7 @@ median device). C1 and C* are taken from stage 1 (results/backtest_stage1).
   15:00 (persistence before), headline marginal wear cost. Deposit values from C1's ledger on the development year;
   `C3` = `C3_naive` (the second pass on the scored year's own ledger was dropped on 2026-12-11). Stratified sample of {len(sample)} households (every third by annual load), median device.
 - Stage 2 has no quantile controller, so H1 and H2 (about C4) are not tested; the share of C*'s value recovered by
-  C3 is a registered quantity reported without a threshold.
+  C3 is reported without a threshold.
 
 Inputs: mean RCE {stats['rce_mean']:.3f} PLN/kWh; PV {stats['pv_kwh_per_kwp']:,.0f} kWh/kWp.
 
@@ -847,7 +847,7 @@ C3b net value by ageing model and scenario (median, PLN/yr):
     return f"""# C3b on the test period (scored once)
 
 C3b = C3 with {opts}; deposit learning: {res['deposit']}. Chosen on the development run (results/c3_dev) by the rule
-registered in PLAN.md, then run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to
+fixed beforehand, then run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to
 {REPORT[1]}), median device, headline ageing. C1 and C* from stage 1, C2 and C3 from stage 2.
 
 """ + "".join(out)
@@ -1017,13 +1017,13 @@ Net value by ageing model and scenario (median, PLN/yr):
     return f"""# C4 on the test period (scored once): H1 and H2
 
 C4 = C3b planned on quantile forecasts ({opts}); chosen on the development run (results/c4_dev) by the rule
-registered in PLAN.md, run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to {REPORT[1]}),
+fixed beforehand, run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to {REPORT[1]}),
 median device, headline ageing ({HEADLINE[0]}, {HEADLINE[1]}). C1 and C3b rerun alongside for the weekly series; C3
 from stage 2 and C* from stage 1.
 
 - **H1** (C4 earns more net value than C1): weekly block bootstrap, 53 one-week blocks drawn within their season and
   jointly for all households, 2 000 replicates, interval of the median over households.
-- **H2** (C4 beats C3): against the registered C3 (interval from resampling households, since its weekly series were
+- **H2** (C4 beats C3): against the original C3 (interval from resampling households, since its weekly series were
   not kept) and against C3b, the same controller on point forecasts (weekly bootstrap).
 
 """ + "".join(out) + dev_table
@@ -1037,7 +1037,7 @@ def write_c4(res: dict, stage1: dict, stage2: dict, out_dir: Path, dev_table: st
     (out_dir / "summary.md").write_text(summary_c4(res, stage1, stage2, dev_table))
 
 
-# --- C5: calendar ageing priced in the plan; C1d, delayed charging by rule (PLAN.md, "C5") ---------------------------
+# --- C5: calendar ageing priced in the plan; C1d, delayed charging by rule ---------------------------
 
 C5_SOC_REF = 0.37  # median mean SoC of C3b on the development year (analysis/gref_dev.py: 0.371); before
 # 2026-12-11 0.35, C3b's mean SoC on the scored year (review of 2026-12-11, Q14)
@@ -1174,7 +1174,7 @@ Differences by ageing model and scenario (median over households, PLN/yr):
     return f"""# C5 and C1d on the test period (scored once): H6
 
 C5 = C3b with the calendar ageing cost of holding energy in the plan ({opts}); chosen on the development run
-(results/c5_dev) by the rule registered in PLAN.md. C1d = C1 with forecast-based delayed charging (safety 0.8).
+(results/c5_dev) by a rule fixed beforehand. C1d = C1 with forecast-based delayed charging (safety 0.8).
 Run once on the stage 2 test sample ({len(sample)} households, {REPORT[0]} to {REPORT[1]}), median device, headline
 ageing ({HEADLINE[0]}, {HEADLINE[1]}); C1 and C3b rerun alongside for the weekly series; C* from stage 1.
 Intervals: weekly block bootstrap, 53 one-week blocks drawn within their season and jointly for all households,
@@ -1191,7 +1191,7 @@ def write_c5(res: dict, stage1: dict, out_dir: Path, dev_table: str = "") -> Non
     (out_dir / "summary.md").write_text(summary_c5(res, stage1, dev_table))
 
 
-# --- C1d across capacity, tariffs and cost (PLAN.md, "C1d across capacity, tariffs and cost, design") ----------------
+# --- C1d across capacity, tariffs and cost ----------------
 
 def summary_c1d_sweep(h3: dict, sample: list[str], cfg: Config = Config()) -> tuple[str, pd.DataFrame]:
     """Break-even prices, best capacity and value by capacity for C1d against C1 (all households) and C3b (test
@@ -1291,7 +1291,7 @@ def write_c1d(h3: dict, tariff_res: dict, low_wear: dict, sample: list[str], out
     cost = cost.replace("# Cost scenarios", "## Cost scenarios with C1d", 1).replace("\n## ", "\n### ")
     (out_dir / "summary.md").write_text(f"""# C1d across capacity, tariffs and cost
 
-Design registered in PLAN.md ("C1d across capacity, tariffs and cost, design") before the runs. C1d = C1 with
+Design fixed before the runs. C1d = C1 with
 forecast-based delayed charging (safety 0.8), as tested in results/c5_test. Test period {REPORT[0]} to {REPORT[1]},
 median device. Earlier results are unchanged; C1, C3b, C3b-g and C* below come from their own runs.
 
@@ -1303,7 +1303,7 @@ median device. Earlier results are unchanged; C1, C3b, C3b-g and C* below come f
 """)
 
 
-# --- G12 per operator (PLAN.md, "G12 per operator, design") ------------------------------------------------------------
+# --- G12 per operator ------------------------------------------------------------
 
 OPERATOR_ONLY = {"G11": ("C1d", "C3b"), "G12": ("C1d", "C3b-g")}
 LAYOUT_TESTS = ("G12@mean+pge", "G12@mean+winter")
@@ -1334,7 +1334,7 @@ def summary_operators(op_res: dict, layout_res: dict, base: dict, cfg: Config = 
     m["operator"] = m["tariff"].str.split("@").str[1]
     out = ["""# G12 per operator
 
-Design registered in PLAN.md ("G12 per operator, design") before the runs. 25 households of the test sample, 10 kWh /
+Design fixed before the runs. 25 households of the test sample, 10 kWh /
 5 kW, median device, headline ageing, local clock time. Each operator with its own 2026 rates and its seller's
 prices; G12 zones as the operator sets them (PGE: 15-17 instead of 13-15 from April to September). "vs cheapest" is
 against the household's cheaper tariff without a battery in the same area, G11 or G12.
@@ -1426,7 +1426,7 @@ def write_operators(op_res: dict, layout_res: dict, base: dict, out_dir: Path) -
     (out_dir / "summary.md").write_text(summary_operators(op_res, layout_res, base))
 
 
-# --- NPV with residual value (PLAN.md, "NPV with residual value, design") ----------------------------------------------
+# --- NPV with residual value ----------------------------------------------
 
 def summary_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[str], cfg: Config = Config()) -> str:
     """The NPV results with and without the residual value of the life left at the horizon: break-even prices and K*
@@ -1509,7 +1509,7 @@ def summary_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[st
     verdict = "negative, H5 holds" if max(h5["with residual"].values()) < 0 else "not negative everywhere"
     return f"""# NPV with residual value
 
-Design registered in PLAN.md ("NPV with residual value, design") before the calculation. Accounting on the cached
+Design fixed before the calculation. Accounting on the cached
 runs, no new simulation. The residual value credits, at year {YEARS}, the life left above the replacement threshold
 (80 % state of health), linearly at the replacement price, discounted at {cfg.discount_rate:.0%}: 70 % of the capex
 per kWh in the H3 framework, v x 0.97^10 in the cost framework. Headline ageing. C1 and C1d on {runs.loc[
@@ -1543,7 +1543,7 @@ def write_residual(h3: dict, tariff_res: dict, low_wear: dict, sample: list[str]
     (out_dir / "summary.md").write_text(summary_residual(h3, tariff_res, low_wear, sample))
 
 
-# --- H3: capacity sweep (PLAN.md, "H3: capacity sweep, design") ------------------------------------------------------
+# --- H3: capacity sweep ------------------------------------------------------
 
 H3_CAPACITIES = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 20.0)
 H3_C_RATE = 0.5  # power = capacity x 0.5 per hour, so 10 kWh keeps 5 kW
@@ -1704,7 +1704,7 @@ def npv_terms(saving: dict[float, float], path: np.ndarray, cap: float, valuatio
     replaced at ``cfg.replacement_share`` of its capex when its state of health falls below 1 - end_of_life_fade, and
     its fade path restarts; "none" ignores fade, "cost" charges replacement cost x mean yearly fade / end_of_life_fade.
     ``residual`` (valued and proportional only) credits the life left above the replacement threshold at the horizon,
-    linearly at the replacement price, discounted (PLAN.md, "NPV with residual value, design").
+    linearly at the replacement price, discounted.
     """
     from scipy.interpolate import PchipInterpolator
 
@@ -1799,7 +1799,7 @@ class NpvTable:
 
 
 def h3_counts(opt: pd.DataFrame, valuation: str, against: str = "none") -> tuple[str, pd.DataFrame]:
-    """The registered H3 count on one slice of ``NpvTable.optimum`` rows (one controller, sizing, ageing combination,
+    """The H3 count on one slice of ``NpvTable.optimum`` rows (one controller, sizing, ageing combination,
     horizon and subsidy): at each price, medians of K* and households whose K* moves down or up from ``against`` to
     ``valuation``. Verdict over the prices where the median K* under ``against`` is positive."""
     rows = []
@@ -1841,7 +1841,7 @@ def summary_h3(res: dict, cfg: Config = Config()) -> str:
     n3 = runs.loc[runs["controller"] == "C3b", "household"].nunique()
     out = [f"""# H3: capacity sweep 0-20 kWh
 
-Design registered in PLAN.md ("H3: capacity sweep, design") before the run. Test period {REPORT[0]} to {REPORT[1]},
+Design fixed before the run. Test period {REPORT[0]} to {REPORT[1]},
 median device, capacities 0-{max(H3_CAPACITIES):g} kWh at 0.5C; C1 on {n1} households, C3b on {n3} of the test
 sample. NPV at {cfg.discount_rate:.0%}, capex proportional to capacity, replacement at {cfg.replacement_share:.0%} of
 capex below {1 - cfg.end_of_life_fade:.0%} state of health. K* = the capacity with the highest NPV (0 when nothing
@@ -1871,7 +1871,7 @@ pays). Valuations: **none** (no fade),
         rows.append(row)
     out.append("\n### The same count for every variant (reported, not used for the verdict)\n\n" + _md(pd.DataFrame(rows))
                + "\n\"cost\" as built charges the capital twice (capex up front plus replacement cost x fade, no residual "
-               "value), so it leans towards small batteries; found after the run (PLAN.md, \"H3: result\").\n")
+               "value), so it leans towards small batteries; found after the run.\n")
 
     def kmed(ctrl, z, pme2):
         f = sl(opt, ctrl=ctrl, z=z, pme2=pme2)
@@ -1929,9 +1929,9 @@ def write_h3(res: dict, out_dir: Path) -> None:
     (out_dir / "summary.md").write_text(summary_h3(res))
 
 
-# --- Question 3: compression of the RCE spread (PLAN.md, "Spread compression, design") -------------------------------
+# --- Question 3: compression of the RCE spread -------------------------------
 
-SPREAD_FACTORS = (0.75, 0.50)  # the registered scenarios: spread scaled down by 25 % and 50 %
+SPREAD_FACTORS = (0.75, 0.50)  # the scenarios: spread scaled down by 25 % and 50 %
 SPREAD_CAPACITIES = (2.5, 5.0, 7.5, 10.0)
 
 
@@ -2069,7 +2069,7 @@ def summary_spread(res: dict, cfg: Config = Config()) -> str:
     net = _net_at(runs, paths, 10.0, cfg)
     out = [f"""# Question 3: compression of the RCE spread
 
-Design registered in PLAN.md ("Spread compression (question 3), design") before the run. RCE' = daily mean + f x (RCE -
+Design fixed before the run. RCE' = daily mean + f x (RCE -
 daily mean) per local day, f = 1 (as observed), 0.75 and 0.50; import tariff unchanged. {len(sample)} households of
 the test sample, median device, {REPORT[0]} to {REPORT[1]}. Baseline C3b and C1 below 10 kWh from the H3 sweep; C1
 at 10 kWh rerun here matches it to {check:.2f} PLN/yr.
@@ -2134,7 +2134,7 @@ def write_spread(res: dict, out_dir: Path) -> None:
     (out_dir / "summary.md").write_text(summary_spread(res))
 
 
-# --- Import tariffs G12 and dynamic (PLAN.md, "Import tariffs G12 and dynamic, design") -----------------------------
+# --- Import tariffs G12 and dynamic -----------------------------
 
 TARIFFS = ("G12", "dynamic")
 
@@ -2298,7 +2298,7 @@ def summary_tariffs(res: dict, cfg: Config = Config(), causal: tuple = CAUSAL,
     tariffs = ["G11", *[t for t in TARIFFS if t in set(runs["tariff"])]]
     out = ["""# Import tariffs: G11, G12 and dynamic (2026 rates)
 
-Design registered in PLAN.md ("Import tariffs G12 and dynamic, design") before the run. 25 households of the test
+Design fixed before the run. 25 households of the test
 sample, 10 kWh / 5 kW, median device, headline ageing. G12: night zone 13-15 and 22-6, energy 0.7027 / 0.4665 and
 distribution 0.4476 / 0.1425 PLN/kWh (day / night). Dynamic: (hourly day-ahead price + 0.087) x 1.23 with G12
 distribution. C3b-g and C*-g may charge from the grid and may not export from the battery. "vs cheapest" compares
@@ -2371,7 +2371,7 @@ def write_tariffs(res: dict, out_dir: Path) -> None:
     (out_dir / "summary.md").write_text(summary_tariffs(res))
 
 
-# --- Cost scenarios (PLAN.md, "Cost scenarios, design") ----------------------------------------------------------------
+# --- Cost scenarios ----------------------------------------------------------------
 
 COST_SCENARIOS = {"low": (2000.0, 700.0), "median": (8000.0, 1400.0), "high": (8000.0, 2400.0)}  # (F, v), gross PLN
 
@@ -2506,7 +2506,7 @@ def summary_costs(h3: dict, tariff_res: dict, low_wear: dict, cfg: Config = Conf
     ten = _ten_kwh_options(tariff_res, low_wear, extra)
     out = ["""# Cost scenarios
 
-Design registered in PLAN.md ("Cost scenarios, design") before the run. Installed cost F + v K (gross PLN): low F 2 000,
+Design fixed before the run. Installed cost F + v K (gross PLN): low F 2 000,
 v 700; median F 8 000, v 1 400; high F 8 000, v 2 400 (10 kWh: 9 000 / 22 000 / 32 000). Central finance: 5 % real,
 10 years, battery replaced below 80 % state of health at v falling 3 % a year, no residual value (the 15-year variant
 credits it). PME2: 30 % of cost, at most 800 PLN/kWh and 16 000 PLN, only from 10 kWh and 2 kWh per kWp.

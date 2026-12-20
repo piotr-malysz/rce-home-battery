@@ -1,7 +1,7 @@
-"""Field check of the evaluation model against home storage in operation (PLAN.md, "Checks").
+"""Field check of the evaluation model against home storage in operation.
 
 Question: run as plain PV self-consumption storage (controller C1), does the evaluation model age a home battery as
-fast as home batteries age in the field? Benchmarks registered in PLAN.md: roughly 200 equivalent full cycles a year,
+fast as home batteries age in the field? Benchmarks fixed beforehand: roughly 200 equivalent full cycles a year,
 and 2-3 points of usable capacity a year (Figgener et al. 2024, Nature Energy 9, 1438-1447: 21 German systems
 measured for up to eight years, 2015-2022).
 

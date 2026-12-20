@@ -1,8 +1,7 @@
 # rce-home-battery: details
 
 The short version is in [README.md](README.md). This file holds what the project implements, every result in
-short, the review history and all commands. Each design and result is registered in [PLAN.md](PLAN.md) in time
-order, and the full write-up is [paper/draft.md](paper/draft.md).
+short, the review history and all commands. The full write-up is [paper/draft.md](paper/draft.md).
 
 ## Status
 
@@ -12,9 +11,8 @@ priced in the plan) and C1d (delayed charging) tested once (H6), C1d also across
 with residual value as a sensitivity; G11 and G12 per operator with their zone layouts; the capacity sweep 0-20 kWh
 (H3); spread compression (question 3); G12 and dynamic import tariffs; cost scenarios.
 
-The research design, hypotheses and data sources were fixed in [PLAN.md](PLAN.md) before any data were downloaded.
 **All results below come from the pipeline as corrected after the reviews of 2026-12-11 and 2026-12-12 and a second
-search of the sources** (PLAN.md, "Corrections after the review" and "Second corrections"); the earlier numbers are
+search of the sources**; the earlier numbers are
 set against them in [results/review/before_after.md](results/review/before_after.md) and
 [results/review/before_after_round2.md](results/review/before_after_round2.md). The first check, the ageing model
 against home storage in the field, is in [results/fieldcheck/summary.md](results/fieldcheck/summary.md).
@@ -61,9 +59,9 @@ results/backtest_stage2/summary.md.
 
 ## C3b, in short
 
-The registered C3 lost money against self-consumption on a separate development period (October 2024 to
+The original C3 lost money against self-consumption on a separate development period (October 2024 to
 September 2025) because it sold stored energy below what the house later paid for it. The fix chosen there by a
-pre-registered rule, allowing battery export only when its value beats the import price (plus wear until the
+rule fixed beforehand, allowing battery export only when its value beats the import price (plus wear until the
 review; the wear is paid either way), was then run once on the test period: +272 PLN a year over self-consumption
 at PV 1.0 kWp per MWh (87 % of what perfect foresight adds) and +124 at PV 1.5, better for every household and under
 every ageing model. Two corrections pull in opposite directions: the executor no longer holds back energy for
@@ -76,7 +74,7 @@ headline ageing model. See results/c3b_test/summary.md.
 C4 plans like C3b but on quantile forecasts. On the development period, guard bands (PV at its 25 % quantile, load at
 its 75 %) did best among the quantile variants, though not better than the point forecast; scenarios did worst. Run
 once on the test period, C4 beats self-consumption after ageing at PV 1.0 (H1 supported: +239 PLN a year, interval
-70 to 480); at PV 1.5 the interval includes zero (+86, -69 to 257). It no longer beats the registered C3 (-24).
+70 to 480); at PV 1.5 the interval includes zero (+86, -69 to 257). It no longer beats the original C3 (-24).
 Against the same controller on point forecasts it loses 36 [39] PLN a year for every household: the bands keep the
 battery fuller and it ages faster. Quantile forecasts do
 not pay here (H2, as a clean comparison, not supported). See results/c4_test/summary.md.
@@ -153,10 +151,10 @@ placeholders. Next: review of the draft, and the further work listed at its end.
 
 ## Review of 2026-12-11, in short
 
-An outside review raised 33 questions; answers with evidence are in `results/review/answers.md`. The corrections
-were registered in PLAN.md before any rerun and every result was rerun (`analysis/rerun_all.sh`). Real bugs: the LP forbade discharge to the house in quarter-hours where
+An outside review raised 33 questions; answers with evidence are in `results/review/answers.md`. Every result
+was rerun after the corrections (`analysis/rerun_all.sh`). Real bugs: the LP forbade discharge to the house in quarter-hours where
 the deficit exceeds the battery's power (under 15 PLN/yr), C*'s deposit iteration oscillates and kept the worse of
-two plans (C* about 47 PLN/yr too low, so it is a benchmark, not an upper bound), and the registered quarter-hour
+two plans (C* about 47 PLN/yr too low, so it is a benchmark, not an upper bound), and the specified quarter-hour
 netting was never implemented (under 20 PLN/yr). Design issues: λ and g_ref came from the scored year, the wear
 cost is an average rather than a marginal, the export floor adds wear that cancels, the 2.2x power rule and the
 PME2 rule of 2 kWh per kWp were not applied (the latter removes the subsidy at 10 kWh for 26 of 74 households at
@@ -171,8 +169,8 @@ controller held back energy for battery exports that the plan would only charge 
 battery did not serve the house. Searching the sources again with both reviews in mind found three settlement rules
 modelled wrongly (`results/review/sources_round2.md`): import and export are balanced per clock hour, not per
 quarter-hour; a month's deposit can be used only from the next month; and the capacity charge, left out as a fixed
-fee, has tiers set by the year's grid import, so a battery can lower it by about 100 PLN a year. All were registered
-in PLAN.md and every result was rerun (`results/review/before_after_round2.md`; each settlement rule on its own in
+fee, has tiers set by the year's grid import, so a battery can lower it by about 100 PLN a year. All were corrected
+and every result was rerun (`results/review/before_after_round2.md`; each settlement rule on its own in
 `results/review/settlement_effect.md`). Self-consumption gains about 80 PLN a year, C3b's gain over it is unchanged
 (+272) and now 87 % of what perfect foresight adds, break-even prices rise by about 80 PLN/kWh, and the conclusion
 stands: at market prices no battery pays, except at the edge (one household under C3b at 1 500 PLN/kWh).

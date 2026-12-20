@@ -1,6 +1,6 @@
 # C1d across capacity, tariffs and cost
 
-Design registered in PLAN.md ("C1d across capacity, tariffs and cost, design") before the runs. C1d = C1 with
+Design fixed before the runs. C1d = C1 with
 forecast-based delayed charging (safety 0.8), as tested in results/c5_test. Test period 2025-12-01 to 2026-11-30,
 median device. Earlier results are unchanged; C1, C3b, C3b-g and C* below come from their own runs.
 
@@ -70,7 +70,7 @@ ageing cost, headline):
 
 ## Import tariffs with C1d
 
-Design registered in PLAN.md ("Import tariffs G12 and dynamic, design") before the run. 25 households of the test
+Design fixed before the run. 25 households of the test
 sample, 10 kWh / 5 kW, median device, headline ageing. G12: night zone 13-15 and 22-6, energy 0.7027 / 0.4665 and
 distribution 0.4476 / 0.1425 PLN/kWh (day / night). Dynamic: (hourly day-ahead price + 0.087) x 1.23 with G12
 distribution. C3b-g and C*-g may charge from the grid and may not export from the battery. "vs cheapest" compares
@@ -173,7 +173,7 @@ proportional, 10 years, median over households):
 
 ## Cost scenarios with C1d
 
-Design registered in PLAN.md ("Cost scenarios, design") before the run. Installed cost F + v K (gross PLN): low F 2 000,
+Design fixed before the run. Installed cost F + v K (gross PLN): low F 2 000,
 v 700; median F 8 000, v 1 400; high F 8 000, v 2 400 (10 kWh: 9 000 / 22 000 / 32 000). Central finance: 5 % real,
 10 years, battery replaced below 80 % state of health at v falling 3 % a year, no residual value (the 15-year variant
 credits it). PME2: 30 % of cost, at most 800 PLN/kWh and 16 000 PLN, only from 10 kWh and 2 kWh per kWp.

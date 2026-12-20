@@ -1,6 +1,6 @@
 # Before and after the corrections of 2026-12-11
 
-Before: commit 5d49f91 (results as published until 2026-12-11). After: the reruns with the corrections in PLAN.md, "Corrections after the review, design". Medians over households, PLN per year, headline ageing (naumann_lfp lab), median device, 10 kWh, G11.
+Before: commit 5d49f91 (results as published until 2026-12-11). After: the reruns with the corrections ("Corrections after the review, design"). Medians over households, PLN per year, headline ageing (naumann_lfp lab), median device, 10 kWh, G11.
 
 ## Controllers
 
@@ -168,5 +168,4 @@ With its export floor at the import price (no wear), C3b exports 1,086 kWh a yea
 before) and forfeits 560 PLN of deposit (496 before). It plans with the deposit values of C1's ledger, which never
 overflows at PV 1.0 (lambda = 1), so it does not see that its own exports overflow the deposit. The old floor,
 0.19 PLN/kWh higher, held exports back and made up for that by accident. The consistent fix is deposit learning on
-C3b's own ledger of the development year; it needs the development protocol again (PLAN.md, "Corrections after the
-review: result").
+C3b's own ledger of the development year; it needs the development protocol again.

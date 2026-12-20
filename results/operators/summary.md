@@ -1,6 +1,6 @@
 # G12 per operator
 
-Design registered in PLAN.md ("G12 per operator, design") before the runs. 25 households of the test sample, 10 kWh /
+Design fixed before the runs. 25 households of the test sample, 10 kWh /
 5 kW, median device, headline ageing, local clock time. Each operator with its own 2026 rates and its seller's
 prices; G12 zones as the operator sets them (PGE: 15-17 instead of 13-15 from April to September). "vs cheapest" is
 against the household's cheaper tariff without a battery in the same area, G11 or G12.

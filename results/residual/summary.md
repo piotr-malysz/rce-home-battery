@@ -1,6 +1,6 @@
 # NPV with residual value
 
-Design registered in PLAN.md ("NPV with residual value, design") before the calculation. Accounting on the cached
+Design fixed before the calculation. Accounting on the cached
 runs, no new simulation. The residual value credits, at year 10, the life left above the replacement threshold
 (80 % state of health), linearly at the replacement price, discounted at 5%: 70 % of the capex
 per kWh in the H3 framework, v x 0.97^10 in the cost framework. Headline ageing. C1 and C1d on 74 households, C3b on the 25 of the test sample.

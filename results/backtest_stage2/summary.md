@@ -11,7 +11,7 @@ median device). C1 and C* are taken from stage 1 (results/backtest_stage1).
   15:00 (persistence before), headline marginal wear cost. Deposit values from C1's ledger on the development year;
   `C3` = `C3_naive` (the second pass on the scored year's own ledger was dropped on 2026-12-11). Stratified sample of 25 households (every third by annual load), median device.
 - Stage 2 has no quantile controller, so H1 and H2 (about C4) are not tested; the share of C*'s value recovered by
-  C3 is a registered quantity reported without a threshold.
+  C3 is reported without a threshold.
 
 Inputs: mean RCE 0.569 PLN/kWh; PV 1,200 kWh/kWp.
 

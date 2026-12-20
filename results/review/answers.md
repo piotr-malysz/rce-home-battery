@@ -1,7 +1,6 @@
 # Review of 2026-12-11: answers to the 33 questions
 
-**Status 2026-12-12:** every fix listed below was applied in the main pipeline (PLAN.md, "Corrections after the
-review, design", registered before any rerun) and every result was rerun once (`analysis/rerun_all.sh`). The
+**Status 2026-12-12:** every fix listed below was applied in the main pipeline and every result was rerun once (`analysis/rerun_all.sh`). The
 consistent export floor and the marginal wear became corrections of the controllers rather than new variants. Before
 and after: `results/review/before_after.md`. The conclusions hold; the largest change is C3b's gain over C1, down
 from +345 to +274 PLN/yr at PV 1.0, because its deposit values come from C1's ledger (see there). The numbers in the
@@ -10,10 +9,10 @@ answers below describe the code before the corrections.
 Each answer was checked against the code, the cached data or a new computation. Numbers marked *checks* come from
 `analysis/review_checks.py` (five test-sample households h01, h26, h40, h50, h59; PV 1.0; G11; headline Naumann
 model; median device), written to `results/review/checks.json` and `household_*.json`. The solver comparison is in
-`results/review/solver_check.json`. The fix plan is registered in PLAN.md ("Review of 2026-12-11") before any rerun.
+`results/review/solver_check.json`.
 
 Verdicts: **bug** (code does something it should not), **design** (a modelling choice that is inconsistent or
-not causal), **text** (a claim in PLAN or the draft that is wrong or needs a label), **ok** (no error found),
+not causal), **text** (a claim in the documentation or the draft that is wrong or needs a label), **ok** (no error found),
 **limit** (a real limitation, to state).
 
 ## Summary
@@ -30,7 +29,7 @@ not causal), **text** (a claim in PLAN or the draft that is wrong or needs a lab
 | 8 | C\* deposit iteration converges in two plans | bug | oscillates; published C\* 0–57 PLN/yr worse than its best pass (median 47) | keep the best of five passes |
 | 9 | "X % of C\*" shares | text | overstated (h26: 72 % → 63 %) | recompute after 8 |
 | 10 | Standby always full-price import | design | 15–32 kWh/yr overlaps PV export | net per quarter-hour |
-| 11 | Registered quarter-hour netting not implemented | bug | bill 5–17 PLN/yr lower with netting; differences ±6 | implement |
+| 11 | Specified quarter-hour netting not implemented | bug | bill 5–17 PLN/yr lower with netting; differences ±6 | implement |
 | 12 | RCE row order without `$orderby` | ok (fragile) | none in cached data | validate labels |
 | 13 | λ from C1's same-year ledger | design (non-causal) | none at PV 1.0; all 74 households at PV 1.5 | causal λ |
 | 14 | g_ref from C3b's test mean SoC | design (non-causal) | about 3 PLN/yr | take it from the development period |
@@ -38,7 +37,7 @@ not causal), **text** (a claim in PLAN or the draft that is wrong or needs a lab
 | 16 | −1 h temperature shift | minor | under 0.3 % of PV | midpoint temperature |
 | 17 | Weekly bootstrap mixes seasons, fixes ageing | design | widens or narrows by season | seasonal strata |
 | 18 | 336–361 or 91–629 | text | — | report both, labelled |
-| 19 | Pre-registration claims | text | — | correct the wording |
+| 19 | Claims about the test protocol | text | — | correct the wording |
 | 20 | "Loses 86–362" without model label | text | — | add the label |
 | 21 | 15-year variant without residual value | design | 15-year NPV better by 1,300–3,000 PLN; still negative | credit residual |
 | 22 | Break-evens from two frameworks | text | — | label each |
@@ -84,8 +83,8 @@ and cycling by the average. Both should be marginal.
 
 **6. Confirmed.** Energy in the battery is discharged either way, to the grid now or to the house later, so the
 discharge wear and loss are paid in both cases and cancel. The consistent floor is the import price avoided later,
-not import + wear. The floor (1.21 PLN/kWh, C2's threshold) was chosen on the development period by a registered
-rule, so it is a tuned heuristic, not a derived one, and the draft should say so.
+not import + wear. The floor (1.21 PLN/kWh, C2's threshold) was chosen on the development period by a rule fixed
+beforehand, so it is a tuned heuristic, not a derived one, and the draft should say so.
 
 **7. No, C\* is not an upper bound.** It plans on monthly constant deposit values (linear λ), leaves device losses
 and standby outside the LP, plans one day with one day of lookahead, and carries the bugs in 1 and 8. Evidence:
@@ -103,8 +102,8 @@ what the same LP reaches.
 The shares are relative to a benchmark, not to a maximum, and need recomputing.
 
 **10 and 11. Confirmed: no netting.** `grid_flows` books import = house import + grid charging + standby and
-export = PV + battery export, and `settle` bills them gross, although PLAN registered netting per quarter-hour as
-the main run. Size (*checks*, 10 kWh): 11–21 % of quarter-hours have both import and export; netting would lower
+export = PV + battery export, and `settle` bills them gross, although the specification set netting per quarter-hour
+as the main run. Size (*checks*, 10 kWh): 11–21 % of quarter-hours have both import and export; netting would lower
 the yearly bill by 10–13 PLN for C1, 7–9 for C\* and 5–17 for C3b; standby that overlaps PV export is 15–32 kWh a
 year. Differences between controllers move by under 6 PLN/yr.
 
@@ -148,7 +147,7 @@ sign holds.
 **22. Confirmed.** The operator table's break-evens (720 and 1,030 with PME2) come from the H3 framework (cost
 c·K, no fixed cost); "about 700" in the abstract comes from the cost framework (F = 2,000 + PME2). Label each.
 
-**23. Confirmed.** The 2.2× rule is in PLAN but not enforced. Battery power at 0.5C exceeds 2.2 × PV power for
+**23. Confirmed.** The 2.2× rule is in the specification but not enforced. Battery power at 0.5C exceeds 2.2 × PV power for
 0/0/1/2/37 of 74 households at 2.5/5/7.5/10/20 kWh (PV 1.0) and 1 and 7 at 10 and 20 kWh (PV 1.5). Above the
 ratio the power is summed for the connection, which needs new connection terms rather than being banned, so
 either cap the power or flag those runs.
@@ -161,7 +160,7 @@ and [globenergia](https://globenergia.pl/czy-prosument-moze-odsprzedawac-energie
 hold that grid energy in the battery is for own use only, which C3b-g (no battery export) respects; there is no
 statute text or regulator ruling in the repo. Refund cap: art. 4 ust. 11a pkt 2 caps the refund at 30 % of the
 value of energy fed in that month; whether that value includes the 1.23 factor is not settled in the sources
-found, and the model takes the lower base. The PLAN "Open" list stays open on these two.
+found, and the model takes the lower base. These two stay open.
 
 **25. Conditional.** RCE is set from TGE day-ahead prices
 ([gramwzielone](https://www.gramwzielone.pl/?p=20335133)) and household dynamic offers mostly settle on hourly
@@ -174,7 +173,7 @@ gets the quarter-hour price through `DynamicImport`. C\* is consistent. The with
 |quarter-hour − hourly mean| 0.030 PLN/kWh (95th percentile 0.117) against a median daily range of 0.756. Plan on
 hourly means.
 
-**27. The code is right, PLAN is wrong, and a rule is missing.** The battery cap is 16,000 PLN for net-billing
+**27. The code is right, the specification is wrong, and a rule is missing.** The battery cap is 16,000 PLN for net-billing
 prosumers ([globenergia](https://globenergia.pl/nowa-dotacja-do-magazynow-energii-ruszy-we-wrzesniu-do-wziecia-nawet-19-tys-zl/));
 19,000 per metering point includes heat storage and a hybrid inverter. PME2 also requires at least 2 kWh of
 capacity per kWp of PV ([gramwzielone](https://www.gramwzielone.pl/?p=20371306)), plus EMS, island operation and

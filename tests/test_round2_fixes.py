@@ -1,4 +1,4 @@
-"""Second corrections of 2026-12-12 (PLAN.md, "Second corrections, design"): settlement rules from the source search
+"""Second corrections of 2026-12-12: settlement rules from the source search
 and the second review's points."""
 
 import numpy as np

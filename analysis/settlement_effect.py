@@ -1,4 +1,4 @@
-"""Second corrections (PLAN.md, "Second corrections, design"): what each settlement correction does on its own. Five
+"""Second corrections: what each settlement correction does on its own. Five
 households of the review checks, PV 1.0, 10 kWh, median device, G11, headline ageing. C0, C1, C3b (export floor at
 the import price) and C* under five settlements: round 1 (netting per quarter-hour, deposit usable from the export
 month, no capacity charge), hourly balancing only, next-month deposit only, capacity charge tiers only, and all three

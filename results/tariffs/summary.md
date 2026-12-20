@@ -1,6 +1,6 @@
 # Import tariffs: G11, G12 and dynamic (2026 rates)
 
-Design registered in PLAN.md ("Import tariffs G12 and dynamic, design") before the run. 25 households of the test
+Design fixed before the run. 25 households of the test
 sample, 10 kWh / 5 kW, median device, headline ageing. G12: night zone 13-15 and 22-6, energy 0.7027 / 0.4665 and
 distribution 0.4476 / 0.1425 PLN/kWh (day / night). Dynamic: (hourly day-ahead price + 0.087) x 1.23 with G12
 distribution. C3b-g and C*-g may charge from the grid and may not export from the battery. "vs cheapest" compares
