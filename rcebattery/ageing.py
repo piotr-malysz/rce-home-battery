@@ -1,7 +1,7 @@
 """Ex-post ageing of the battery from its state-of-charge path.
 
 Every controller is scored on the same ageing model, independent of any ageing cost used inside an optimiser
-(PLAN.md, "Ageing evaluation").
+.
 
 Evaluation models (``AGEING_MODELS``), each run on the SoC path repeated over the battery's life by
 ``simulate_life``:
@@ -14,7 +14,7 @@ Each model runs with a ``degradation_scalar`` per scenario (``SCALAR_SCENARIOS``
 - ``field``: scaled so that PV-only operation of the median HTW household loses 2.5 points of capacity a year,
   the middle of the 2-3 points Figgener et al. (2024) measured on 21 home storage systems.
 The field scalars come from ``rcebattery.fieldcheck`` (results/fieldcheck/summary.md).
-Headline (PLAN.md, "Ageing evaluation"): ``naumann_lfp`` with ``lab``; the other eight combinations are reported
+Headline: ``naumann_lfp`` with ``lab``; the other eight combinations are reported
 beside it.
 
 Quick model (``CycleLife``, ``CalendarLife``, ``ageing_summary``): rainflow counting with Miner's rule and a
@@ -111,7 +111,7 @@ BLAST_MODELS = {
 }
 AGEING_MODELS = ("naumann_lfp", *BLAST_MODELS)
 
-# Degradation scalars, registered in PLAN.md ("Ageing evaluation") before any backtest. ``field`` was fitted by
+# Degradation scalars, fixed before any backtest. ``field`` was fitted by
 # ``rcebattery.fieldcheck`` (C1 on the median HTW household, the ``median`` device, 20 C room temperature plus
 # self-heating, 8 years, target 2.5 points a year).
 SCALAR_SCENARIOS = {
@@ -283,7 +283,7 @@ def calendar_cost_lines(capacity_kwh: float, replacement_cost_per_kwh: float, so
                         soc_max: float = 1.0, temperature_c: float = 20.0, years: float = 10.0,
                         soc_ref: float = 0.35, end_of_life_fade: float = 0.20, step_s: float = 900.0,
                         scale: float = 1.0, grid: float = 0.05) -> list[tuple[float, float]]:
-    """Calendar ageing cost of holding energy, for the optimiser (PLAN.md, "C5"): lines (a, b) such that the cost of
+    """Calendar ageing cost of holding energy, for the optimiser: lines (a, b) such that the cost of
     one step with E kWh stored is max_j (a_j + b_j E), PLN per step.
 
     In ``naumann_life`` the calendar loss after the life L is C = sqrt(sum (k_T k_SoC)^2 dt). With a one-year path
@@ -332,7 +332,7 @@ def simulate_life(soc, step_s: float, temperature_c, years: float, model: str = 
 class Thermal:
     """One thermal node for the battery cabinet: C dT/dt = P_loss - hA (T - T_room).
 
-    Defaults are estimates, not measurements (PLAN.md, review item 14): about 10 kg of LFP pack per kWh at
+    Defaults are estimates, not measurements: about 10 kg of LFP pack per kWh at
     1.1 kJ/(kg K), a cabinet of about 1.6 m^2 per 10 kWh with natural convection (h ~ 5 W/(m^2 K)), and cell losses of
     2.5 % of the power through the cells in each direction (HTW 2026: battery round trip 87.9-97.1 %). Fit them to the
     Figgener et al. pack and room temperatures when those are used.

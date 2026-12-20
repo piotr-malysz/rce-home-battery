@@ -1,4 +1,4 @@
-"""C5, development run (PLAN.md, "C5: priced calendar ageing and delayed charging, design"). Run from the repo root with PYTHONPATH=.
+"""C5, development run. Run from the repo root with PYTHONPATH=.
 after the development data are cached; writes results/c5_dev/."""
 
 import sys

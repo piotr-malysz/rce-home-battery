@@ -10,7 +10,7 @@ way:
     soc       energy in the battery at the end of the step, kWh
 
 Implemented: C0 (no battery), C1 (greedy self-consumption) and C* (perfect-foresight LP, rolling by day with a
-one-day look-ahead). The forecast-driven controllers C2-C4 come next (PLAN.md, "Controllers").
+one-day look-ahead). The forecast-driven controllers C2-C4 come next.
 """
 
 from __future__ import annotations
@@ -297,7 +297,7 @@ def perfect_foresight(
 
     Solved day by day over the day plus ``lookahead_days``; only the first day is kept. ``export_price`` is the
     marginal value of a kWh fed in, normally max(RCE, 0) x 1.23, which treats the deposit as fully usable.
-    ``wear_cost_per_kwh`` is a flat ageing cost on discharged energy; the cycle-depth cost of PLAN.md replaces it
+    ``wear_cost_per_kwh`` is a flat ageing cost on discharged energy; the cycle-depth cost replaces it
     in the next step.
     """
     _check_inputs(df)

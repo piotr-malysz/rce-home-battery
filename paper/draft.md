@@ -10,7 +10,7 @@ Self-consumption saves about 835 PLN a year on the bill, while the battery's age
 
 Valuing capacity fade by what the lost capacity would have saved does not make the optimal battery smaller, so H3 is not supported. Without a battery, the two-zone G12 tariff is cheapest for every household in all five operator areas. With one, the best option is G12 with night-rate grid charging, which still loses 96–352 PLN a year net of ageing under the headline ageing model, depending on the operator. With a 2,000 PLN fixed cost (an existing hybrid inverter), a 10 kWh battery breaks even at 425 PLN per kWh, or 623 with the PME2 subsidy. Crediting the battery's residual value changes little.
 
-Two outside reviews found errors in the code and inconsistencies in the method, and a second search of the sources found three settlement rules modelled wrongly: import and export are balanced per clock hour, a month's deposit is usable only from the next month, and the capacity charge falls with grid import. All were corrected in designs registered before full reruns. The conclusions held; margins moved by tens of PLN a year, and the second round raised break-even prices by about 80 PLN per kWh.
+Two outside reviews found errors in the code and inconsistencies in the method, and a second search of the sources found three settlement rules modelled wrongly: import and export are balanced per clock hour, a month's deposit is usable only from the next month, and the capacity charge falls with grid import. All were corrected before full reruns. The conclusions held; margins moved by tens of PLN a year, and the second round raised break-even prices by about 80 PLN per kWh.
 
 ## 1. Introduction
 
@@ -29,9 +29,9 @@ Three features set the study apart:
 
 - **Pricing ageing from the state-of-charge path.** Every run is aged with three published LFP models, checked against field data from home batteries.
 - **Fully causal controllers.** They use archived weather forecasts and the price information available at decision time.
-- **Pre-registration.** Every hypothesis, controller revision and test period was written down and committed before the data it was tested on were seen.
+- **Test protocol.** Every hypothesis, controller revision and test period was fixed before the data it was tested on were seen.
 
-Section 2 sets out the settlement rules and 2026 prices, Section 3 the data, models and controllers, and Section 4 the registered hypotheses and the order of work. Sections 5 to 10 report the results: ageing and the value of a battery, control, capacity, a narrower price spread, import tariffs and operators, and cost. Section 11 sets them against the literature, and Section 12 concludes.
+Section 2 sets out the settlement rules and 2026 prices, Section 3 the data, models and controllers, and Section 4 the hypotheses and the order of work. Sections 5 to 10 report the results: ageing and the value of a battery, control, capacity, a narrower price spread, import tariffs and operators, and cost. Section 11 sets them against the literature, and Section 12 concludes.
 
 ## 2. Rules and prices
 
@@ -165,11 +165,11 @@ The residual-value sensitivity (Section 10) adds the life left above 80 % state 
 R = \frac{p_{\mathrm{repl}}\, K\, \max\!\big(\mathrm{SoH}_N - 0.8,\ 0\big)}{0.2\,(1+r)^N}
 ```
 
-## 4. Pre-registration and test protocol
+## 4. Test protocol
 
-The plan fixing hypotheses, controllers, periods and the evaluation was committed before any data were downloaded. From the capacity sweep on, every design was committed before its run. Earlier, the designs of stage 2, C3b and C4 were committed together with their results, and one design review used June 2026 RCE, which lies in the test period. An outside review in December 2026 found errors in the code and inconsistencies in the method; the corrections were registered before any rerun, and every result below comes from the corrected pipeline. The earlier numbers are set against the new ones in the repository.
+Hypotheses, controllers, periods and the evaluation were fixed before any data were downloaded. From the capacity sweep on, every design was fixed before its run. Earlier, the designs of stage 2, C3b and C4 were written down together with their results, and one design review used June 2026 RCE, which lies in the test period. An outside review in December 2026 found errors in the code and inconsistencies in the method; the corrections were made before any rerun, and every result below comes from the corrected pipeline. The earlier numbers are set against the new ones in the repository.
 
-The registered hypotheses:
+The hypotheses:
 
 - **H1 (value of control):** C4 earns more net value than C1 after ageing.
 - **H2 (forecast type):** C4 beats C3 net of ageing, i.e. quantile forecasts beat point forecasts, as Uniejewski and Weron found for bidding on the Polish day-ahead market.
@@ -185,12 +185,12 @@ The work ran in this order:
 1. Field check of the ageing models against home batteries in the field, before any hypothesis.
 2. Stage 1 (C0, C1, C\*) and stage 2 (C2, C3) on the test period.
 3. C3 revised into C3b on the development period by a selection rule fixed beforehand, then scored once on the test period.
-4. C4 developed on the development period by a registered rule, then scored once (H1, H2).
-5. Capacity sweep (H3), spread compression, import tariffs and cost scenarios, each registered before its run.
+4. C4 developed on the development period by a rule fixed beforehand, then scored once (H1, H2).
+5. Capacity sweep (H3), spread compression, import tariffs and cost scenarios, each fixed before its run.
 6. C5 (H6) and the delayed-charging rule C1d developed on the development period, then scored once; C1d then run through the capacity, tariff and cost analyses.
-7. The NPV with residual value, and G11 and G12 per operator, each registered before its run.
-8. After an outside review, the corrections registered before any rerun, then every result above rerun once.
-9. After a second review and a second search of the sources, the second corrections registered before any rerun (one item, the capacity charge, added during a first start that was then stopped and restarted from the beginning), then every result rerun once more. The numbers in this draft are from that rerun.
+7. The NPV with residual value, and G11 and G12 per operator, each fixed before its run.
+8. After an outside review, the corrections made before any rerun, then every result above rerun once.
+9. After a second review and a second search of the sources, the second corrections made before any rerun (one item, the capacity charge, added during a first start that was then stopped and restarted from the beginning), then every result rerun once more. The numbers in this draft are from that rerun.
 
 The forecast-driven controllers run on a stratified sample of 25 households (every third by annual load), for compute. H1, H2 and H6 use a weekly block bootstrap: 53 one-week blocks, drawn within their season and jointly for all households, 2,000 replicates. Each household's resampled weekly bill difference is re-centred on its exact steady-state difference, the ageing difference is held at its yearly value, and the interval is that of the median over households. It answers how much a different year's weeks would move the result. The narrower interval from resampling households answers only how much the choice of households would.
 
@@ -222,13 +222,13 @@ A forecast-driven controller recovers 87 % of what perfect foresight adds at PV 
 
 &#91;embedded content: results/c3b\_test, results/c4\_test, results/c5\_test, results/spread · 25-household test sample, December 2025 to November 2026\]
 
-**The registered C3 sold too much on the development period**, where it lost money against self-consumption. A rule fixed beforehand chose the fix there: export from the battery only when its value beats the import price. As first registered, the floor added the wear cost (1.21 PLN/kWh); the corrections dropped it, because the discharge wear is paid whether the kWh goes to the grid now or to the house later. That controller, C3b, was scored once on the test period. It beats self-consumption by 272 \[124\] PLN a year after ageing, for every household and under every ageing model; the registered C3, without the floor, gains 252 \[119\]. Part of the gain is slower calendar ageing, because it charges later.
+**The original C3 sold too much on the development period**, where it lost money against self-consumption. A rule fixed beforehand chose the fix there: export from the battery only when its value beats the import price. As first set, the floor added the wear cost (1.21 PLN/kWh); the corrections dropped it, because the discharge wear is paid whether the kWh goes to the grid now or to the house later. That controller, C3b, was scored once on the test period. It beats self-consumption by 272 \[124\] PLN a year after ageing, for every household and under every ageing model; the original C3, without the floor, gains 252 \[119\]. Part of the gain is slower calendar ageing, because it charges later.
 
 **A reserve rule, found by the second review, held C3b back.** The executor held back, for every battery export planned to the end of tomorrow, energy that the plan would only charge later, so on many nights the battery did not serve the house. The first corrected run blamed C3b's lower gain on its deposit values; that explanation is withdrawn. Holding back only the exports planned before the next charge adds about 80 PLN a year, and the capacity charge takes about as much back: C3b exports 897 kWh a year from the battery and imports 1,875 kWh from the grid, against 1,187 under self-consumption, so it sits in a higher tier more often. It forfeits 485 PLN of deposit at PV 1.0.
 
 **H1 is supported at PV 1.0 only.** C4 earns +239 PLN a year over C1 after ageing (95 % interval 70 to 480) at PV 1.0. At PV 1.5 it earns +86, but the interval, −69 to 257, includes zero. It beats self-consumption for all 25 households at both sizings.
 
-**H2 is not supported.** C4 no longer beats the registered C3 (−24 \[−32\] PLN a year, 95 % interval −60 to 11 at PV 1.0). Against C3b, the same controller on point forecasts, C4 loses 36 \[39\] PLN a year (95 % interval −49 to −19), and it loses for every household. Its guard bands keep the battery fuller (mean state of charge 0.35 against 0.31), which costs about 27 PLN a year in ageing. The development period had already shown the point forecast ahead of every quantile variant.
+**H2 is not supported.** C4 no longer beats the original C3 (−24 \[−32\] PLN a year, 95 % interval −60 to 11 at PV 1.0). Against C3b, the same controller on point forecasts, C4 loses 36 \[39\] PLN a year (95 % interval −49 to −19), and it loses for every household. Its guard bands keep the battery fuller (mean state of charge 0.35 against 0.31), which costs about 27 PLN a year in ageing. The development period had already shown the point forecast ahead of every quantile variant.
 
 **H6 is supported, but the gain is small.** C5 beats C3b by 27 PLN a year (95 % interval 14 to 42) at PV 1.0 and by 31 (18 to 42) at PV 1.5. Its bill is about the same (+4 \[−3\] PLN) and it saves about 30 on ageing, as the mean state of charge falls from 0.31 to 0.28. The sign holds under all seven ageing combinations, though under lfp\_250ah with the lab scalar the gain is only 10 PLN. C3b already charges late, so pricing what it does by accident adds little.
 
@@ -244,7 +244,7 @@ The sweep runs C1 on all 74 households and C3b on the test sample at 0 to 20 kWh
 
 Because saving flattens, a large battery loses little when it fades, and a margin of capacity is worth buying when batteries are cheap. Near the break-even price, fade erases the thin margin and the best capacity drops to zero.
 
-Households whose best capacity K\* moves when fade is valued, C1, by battery price (registered count; 74 households):
+Households whose best capacity K\* moves when fade is valued, C1, by battery price (count; 74 households):
 
 | Battery price, PLN/kWh | PV | Median K\* without fade, kWh | Median K\* with fade, kWh | Moves down | Moves up |
 | --- | --- | --- | --- | --- | --- |
@@ -259,7 +259,7 @@ The conventional valuation points the other way. Scaling the saving by state of 
 
 Under self-consumption no capacity pays at 1,500–3,000 PLN/kWh, for any household or valuation, with or without PME2. Under C3b one of the 25 households has a capacity that just pays at 1,500 PLN/kWh at PV 1.5 with fade valued. The median break-even price with fade valued is 680 \[910\] PLN/kWh under C1 and 1,100 \[1,140\] under C3b. With PME2 it rises to 810 under C1 at PV 1.0 but not at PV 1.5, where the rule of 2 kWh per kWp excludes most households from the subsidy below 15 kWh. Small batteries also carry the inverter's fixed standby: about 88 kWh a year at 2.5 kWh.
 
-**Delayed charging moves the break-even only a little.** C1d was run through the same sweep on all 74 households, after a design registered beforehand. Its net gain over C1 grows with capacity: +83 PLN a year at 2.5 kWh, +189 at 10 and +240 at 20 (PV 1.0). Yet the median break-even rises only from 680 to 740 PLN/kWh at PV 1.0 (890 with PME2), and at PV 1.5 it falls from 910 to 855. The 10-year NPV credits no residual value, and no battery is replaced within 10 years. Slower ageing therefore counts only through the capacity left, about 1.5 points more after 10 years, worth under 15 PLN a year, while the net-value metric prices it at replacement cost. In the NPV, only C1d's bill gain remains (+76 PLN a year at 10 kWh, PV 1.0). At PV 1.5 that gain is negative for small batteries, which set the break-even there. Across tariffs C1d gains everywhere but is never the best option: G12 with grid charging stays best for every household.
+**Delayed charging moves the break-even only a little.** C1d was run through the same sweep on all 74 households, after a design fixed beforehand. Its net gain over C1 grows with capacity: +83 PLN a year at 2.5 kWh, +189 at 10 and +240 at 20 (PV 1.0). Yet the median break-even rises only from 680 to 740 PLN/kWh at PV 1.0 (890 with PME2), and at PV 1.5 it falls from 910 to 855. The 10-year NPV credits no residual value, and no battery is replaced within 10 years. Slower ageing therefore counts only through the capacity left, about 1.5 points more after 10 years, worth under 15 PLN a year, while the net-value metric prices it at replacement cost. In the NPV, only C1d's bill gain remains (+76 PLN a year at 10 kWh, PV 1.0). At PV 1.5 that gain is negative for small batteries, which set the break-even there. Across tariffs C1d gains everywhere but is never the best option: G12 with grid charging stays best for every household.
 
 ## 8. Results: a narrower price spread
 
@@ -306,7 +306,7 @@ These break-evens use capex proportional to capacity and no fixed cost, as the c
 - **Against G11 as the status quo, a battery looks better than it is.** Part of what it seems to earn is the tariff switch, which needs no battery.
 - **Under the dynamic tariff, C3b does not export from the battery.** Its floor, the step's import price, nearly always exceeds the export value. Perfect foresight, with no such floor, exports about 1,100 kWh a year.
 
-**Per operator.** In a run registered beforehand, each of the five operators got its own 2026 network rates, its incumbent seller's prices and its own G12 zones. The result held everywhere: G12 is the cheapest tariff without a battery for every household, and G12 with grid charging is the best of the battery options compared there for every household in every area (C3b on G12 was not among them). The operator matters more than the zone layout.
+**Per operator.** In a run designed beforehand, each of the five operators got its own 2026 network rates, its incumbent seller's prices and its own G12 zones. The result held everywhere: G12 is the cheapest tariff without a battery for every household, and G12 with grid charging is the best of the battery options compared there for every household in every area (C3b on G12 was not among them). The operator matters more than the zone layout.
 
 | operator | G12 saves vs G11 | net gain of C3b-g on G12 | break-even of 10 kWh, PLN/kWh (with PME2) |
 | --- | --- | --- | --- |
@@ -345,7 +345,7 @@ The PME2 columns pay the subsidy only where 10 kWh is at least 2 kWh per kWp of 
 - **Cheaper ageing changes little.** Re-planning with the low scenario's wear cost (0.048 instead of 0.096 PLN/kWh) moves the break-even price by under 10 PLN/kWh. The G12 spread of 0.54 PLN/kWh dwarfs either wear cost.
 - **Finance changes little within 10 years.** The discount rate (3–8 %) moves NPV by under 1,000 PLN. No battery falls below 80 % within 10 years, so the replacement threshold and price decline do not matter. Over 15 years, with the replacement battery's remaining life credited, C3b-g at median cost improves from −15,750 to −13,840 PLN. A residual value at year 10 adds 800–1,150 PLN.
 
-**Crediting residual value changes little.** A sensitivity registered before the calculation credits the life left above 80 % state of health at year 10, linearly at the replacement price and discounted. Median break-even prices then rise by 0–65 PLN/kWh without PME2: C1 to 700 \[910\], C1d to 805 \[920\], C3b to 1,130 \[1,150\]. After 10 years a battery has little life left above the threshold, and small batteries under C1 have none. The best 10 kWh option (C3b-g on G12, low cost, PME2) goes from −766 to −142 PLN, positive for 48 % of households, and its break-even battery price with a 2,000 PLN fixed cost rises from 623 to 677 PLN/kWh. At median and high cost nothing pays, and H5 holds.
+**Crediting residual value changes little.** A sensitivity fixed before the calculation credits the life left above 80 % state of health at year 10, linearly at the replacement price and discounted. Median break-even prices then rise by 0–65 PLN/kWh without PME2: C1 to 700 \[910\], C1d to 805 \[920\], C3b to 1,130 \[1,150\]. After 10 years a battery has little life left above the threshold, and small batteries under C1 have none. The best 10 kWh option (C3b-g on G12, low cost, PME2) goes from −766 to −142 PLN, positive for 48 % of households, and its break-even battery price with a 2,000 PLN fixed cost rises from 623 to 677 PLN/kWh. At median and high cost nothing pays, and H5 holds.
 
 ## 11. Discussion
 
@@ -415,7 +415,7 @@ A narrower price spread shrinks the value of control further. For a PV household
 
 ## Data, code and sources
 
-All results come from the rce-home-battery repository (MIT licence), with PLAN.md holding every registered design and result in time order and one command per result. The HTW Berlin load profiles are used under their licence and not redistributed; only aggregates are published.
+All results come from the rce-home-battery repository (MIT licence), with one command per result. The HTW Berlin load profiles are used under their licence and not redistributed; only aggregates are published.
 
 **Data:** quarter-hour RCE from the PSE API; Open-Meteo archive and Previous Runs (archived forecast) APIs; PVGIS hourly PV; HTW Berlin household load profiles; HTW Stromspeicher-Inspektion 2026 (inverter losses); Figgener et al. field data (Zenodo 12091223); Naumann et al. ageing data (Mendeley 10.17632/kxh42bfgtj.1, 10.17632/6hgyr25h8d.1); NREL BLAST-Lite (BSD-3).
 

@@ -1,6 +1,6 @@
 # H3: capacity sweep 0-20 kWh
 
-Design registered in PLAN.md ("H3: capacity sweep, design") before the run. Test period 2025-12-01 to 2026-11-30,
+Design fixed before the run. Test period 2025-12-01 to 2026-11-30,
 median device, capacities 0-20 kWh at 0.5C; C1 on 74 households, C3b on 25 of the test
 sample. NPV at 5%, capex proportional to capacity, replacement at 70% of
 capex below 80% state of health. K* = the capacity with the highest NPV (0 when nothing
@@ -56,7 +56,7 @@ pays). Valuations: **none** (no fade),
 | C3b, valued, headline | not supported | not supported |
 | C3b, cost, headline | supported | supported |
 
-"cost" as built charges the capital twice (capex up front plus replacement cost x fade, no residual value), so it leans towards small batteries; found after the run (PLAN.md, "H3: result").
+"cost" as built charges the capital twice (capex up front plus replacement cost x fade, no residual value), so it leans towards small batteries; found after the run.
 
 ## C1, PV 1 kWp per MWh (74 households, medians; headline ageing, 10 years)
 

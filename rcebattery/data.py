@@ -2,7 +2,7 @@
 
 PSE API v2 (https://api.raporty.pse.pl/api):
 - ``rce-pln``: RCE in PLN/MWh, one record per 15 minutes, ``dtime`` marks the END of the period.
-No licence is stated for these data: they are not redistributed with the repository (PLAN.md, "Data").
+No licence is stated for these data: they are not redistributed with the repository.
 
 Open-Meteo archive API: historical weather under CC BY 4.0, used for PV and temperature inputs.
 

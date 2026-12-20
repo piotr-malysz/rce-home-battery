@@ -1,4 +1,4 @@
-"""C3 revision, development run (PLAN.md, "C3 revision: development protocol"). Run from the repo root with
+"""C3 revision, development run. Run from the repo root with
 PYTHONPATH=. after the development data are cached; writes results/c3_dev/."""
 
 import sys

@@ -1,4 +1,4 @@
-"""C5: calendar ageing cost in the LP, the MPC options and the delayed-charging rule C1d (PLAN.md, "C5")."""
+"""C5: calendar ageing cost in the LP, the MPC options and the delayed-charging rule C1d."""
 
 import numpy as np
 import pandas as pd
@@ -13,14 +13,14 @@ from rcebattery.plant import DEVICES
 SOC = FLOW_COLUMNS.index("soc")
 
 
-def test_calendar_lines_are_a_convex_envelope_with_the_registered_level():
+def test_calendar_lines_are_a_convex_envelope_at_the_fixed_level():
     lines = calendar_cost_lines(10.0, 1400.0)
     slopes = [b for _, b in lines]
     assert all(b2 > b1 for b1, b2 in zip(slopes, slopes[1:]))  # convex
     soc = np.linspace(0.05, 1.0, 96)
     env = np.max([a + b * 10.0 * soc for a, b in lines], axis=0)
     true = naumann_soc_stress(soc)
-    # level: the envelope touches g at 0.05 and 1.0, so env / g there is the constant A of PLAN.md (0.0334 PLN/step)
+    # level: the envelope touches g at 0.05 and 1.0, so env / g there is the constant A (0.0334 PLN/step)
     assert env[0] / true[0] == pytest.approx(0.0334, abs=2e-4)
     assert env[-1] / true[-1] == pytest.approx(env[0] / true[0], rel=1e-9)
     grid = np.round(np.arange(0.05, 1.0001, 0.05), 2)

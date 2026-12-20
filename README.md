@@ -23,7 +23,7 @@ median household, headline ageing model, PLN a year. PV sized at 1.0 [1.5] kWp p
 | Best option with a battery: G12 with night-rate grid charging | **-204** [-363] a year |
 | Break-even with an existing hybrid inverter (2,000 PLN fixed cost) | 425 PLN/kWh, 623 with PME2 |
 
-Hypotheses, each registered before its test: H1 (control beats self-consumption) holds at PV 1.0, not at 1.5;
+Hypotheses: H1 (control beats self-consumption) holds at PV 1.0, not at 1.5;
 H2 (quantile over point forecasts) does not; H3 (pricing ageing shrinks the optimal battery) does not; H4 (calendar
 ageing is at least 30 % of fade) holds under the headline model; H5 (negative 10-year NPV at the median price) holds;
 H6 (pricing calendar ageing in the plan pays) holds, but only by 27 PLN a year.
@@ -39,15 +39,13 @@ H6 (pricing calendar ageing in the plan pays) holds, but only by 27 PLN a year.
 - **Controllers** from plain self-consumption to forecast-driven MPC on archived weather forecasts, all causal,
   against a perfect-foresight benchmark; run on three measured inverter archetypes.
 - **Ageing** from each run's state-of-charge path with three published LFP models, checked against field data.
-- **Pre-registration:** hypotheses, controller revisions and test periods were committed in [PLAN.md](PLAN.md)
-  before the data they were tested on were seen. Two outside reviews and a second search of the sources led to
-  corrections, registered before full reruns.
+- **Reviews:** two outside reviews and a second search of the sources led to corrections, followed by full
+  reruns.
 
 ## More
 
 - [DETAILS.md](DETAILS.md): what is implemented, every result in short, the review history, all commands
 - [paper/draft.md](paper/draft.md): the full write-up with literature
-- [PLAN.md](PLAN.md): every design and result in time order
 - `results/`: one folder per analysis with `summary.md`; `results/review/`: reviews, corrections, before/after
 
 ## Data and licence

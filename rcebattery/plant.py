@@ -1,4 +1,4 @@
-"""System losses of a real PV-battery installation, used to score controllers (PLAN.md, review item 11).
+"""System losses of a real PV-battery installation, used to score controllers.
 
 Controllers plan with constant efficiencies. Real systems lose more at low power and draw power in standby: the HTW
 Berlin Stromspeicher-Inspektion 2026 measured standby of 4-64 W and discharge efficiency at 100 W from 66 % to 86 %
