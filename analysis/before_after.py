@@ -105,7 +105,7 @@ def h5_line(path: str, old: bool) -> str:
 def main() -> None:
     ctrl = controller_rows()
     md = [f"# Before and after {TITLE}", "",
-          f"Before: commit {BEFORE} ({BEFORE_TEXT}). After: the reruns with the corrections in PLAN.md, {DESIGN}. "
+          f"Before: commit {BEFORE} ({BEFORE_TEXT}). After: the reruns with the corrections ({DESIGN}). "
           "Medians over households, PLN per year, headline ageing (naumann_lfp lab), median device, 10 kWh, G11.", "",
           "## Controllers", "", "| " + " | ".join(ctrl.columns) + " |", "|" + "---|" * len(ctrl.columns)]
     md += ["| " + " | ".join(str(v) for v in r) + " |" for r in ctrl.itertuples(index=False)]

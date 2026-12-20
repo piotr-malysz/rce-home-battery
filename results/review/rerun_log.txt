@@ -181,7 +181,7 @@ median device). C1 and C* are taken from stage 1 (results/backtest_stage1).
   15:00 (persistence before), headline marginal wear cost. Deposit values from C1's ledger on the development year;
   `C3` = `C3_naive` (the second pass on the scored year's own ledger was dropped on 2026-12-11). Stratified sample of 25 households (every third by annual load), median device.
 - Stage 2 has no quantile controller, so H1 and H2 (about C4) are not tested; the share of C*'s value recovered by
-  C3 is a registered quantity reported without a threshold.
+  C3 is reported without a threshold.
 
 Inputs: mean RCE 0.569 PLN/kWh; PV 1,200 kWh/kWp.
 
@@ -267,7 +267,7 @@ Share of C*'s gain = (net value of the controller - C1) / (C* - C1), per househo
 # C3b on the test period (scored once)
 
 C3b = C3 with export_floor=import; deposit learning: c1. Chosen on the development run (results/c3_dev) by the rule
-registered in PLAN.md, then run once on the stage 2 test sample (25 households, 2025-12-01 to
+fixed beforehand, then run once on the stage 2 test sample (25 households, 2025-12-01 to
 2026-11-30), median device, headline ageing. C1 and C* from stage 1, C2 and C3 from stage 2.
 
 ## PV 1 kWp per MWh of annual load
@@ -511,7 +511,7 @@ median device). C1 and C* are taken from stage 1 (results/backtest_stage1).
   15:00 (persistence before), headline marginal wear cost. Deposit values from C1's ledger on the development year;
   `C3` = `C3_naive` (the second pass on the scored year's own ledger was dropped on 2026-12-11). Stratified sample of 25 households (every third by annual load), median device.
 - Stage 2 has no quantile controller, so H1 and H2 (about C4) are not tested; the share of C*'s value recovered by
-  C3 is a registered quantity reported without a threshold.
+  C3 is reported without a threshold.
 
 Inputs: mean RCE 0.569 PLN/kWh; PV 1,200 kWh/kWp.
 
@@ -597,7 +597,7 @@ Share of C*'s gain = (net value of the controller - C1) / (C* - C1), per househo
 # C3b on the test period (scored once)
 
 C3b = C3 with export_floor=import; deposit learning: c1. Chosen on the development run (results/c3_dev) by the rule
-registered in PLAN.md, then run once on the stage 2 test sample (25 households, 2025-12-01 to
+fixed beforehand, then run once on the stage 2 test sample (25 households, 2025-12-01 to
 2026-11-30), median device, headline ageing. C1 and C* from stage 1, C2 and C3 from stage 2.
 
 ## PV 1 kWp per MWh of annual load
@@ -752,7 +752,7 @@ h3 98/99 h63 C3b
 h3 99/99 h65 C3b
 # H3: capacity sweep 0-20 kWh
 
-Design registered in PLAN.md ("H3: capacity sweep, design") before the run. Test period 2025-12-01 to 2026-11-30,
+Design fixed before the run. Test period 2025-12-01 to 2026-11-30,
 median device, capacities 0-20 kWh at 0.5C; C1 on 74 households, C3b on 25 of the test
 sample. NPV at 5%, capex proportional to capacity, replacement at 70% of
 capex below 80% state of health. K* = the capacity with the highest NPV (0 when nothing
@@ -808,7 +808,7 @@ pays). Valuations: **none** (no fade),
 | C3b, valued, headline | not supported | not supported |
 | C3b, cost, headline | supported | supported |
 
-"cost" as built charges the capital twice (capex up front plus replacement cost x fade, no residual value), so it leans towards small batteries; found after the run (PLAN.md, "H3: result").
+"cost" as built charges the capital twice (capex up front plus replacement cost x fade, no residual value), so it leans towards small batteries; found after the run.
 
 ## C1, PV 1 kWp per MWh (74 households, medians; headline ageing, 10 years)
 
@@ -1101,7 +1101,7 @@ spread 74/75 h63 1.0
 spread 75/75 h65 1.0
 # Question 3: compression of the RCE spread
 
-Design registered in PLAN.md ("Spread compression (question 3), design") before the run. RCE' = daily mean + f x (RCE -
+Design fixed before the run. RCE' = daily mean + f x (RCE -
 daily mean) per local day, f = 1 (as observed), 0.75 and 0.50; import tariff unchanged. 25 households of
 the test sample, median device, 2025-12-01 to 2026-11-30. Baseline C3b and C1 below 10 kWh from the H3 sweep; C1
 at 10 kWh rerun here matches it to 0.00 PLN/yr.
@@ -1205,7 +1205,7 @@ tariff 49/50 h63 dynamic
 tariff 50/50 h65 dynamic
 # Import tariffs: G11, G12 and dynamic (2026 rates)
 
-Design registered in PLAN.md ("Import tariffs G12 and dynamic, design") before the run. 25 households of the test
+Design fixed before the run. 25 households of the test
 sample, 10 kWh / 5 kW, median device, headline ageing. G12: night zone 13-15 and 22-6, energy 0.7027 / 0.4665 and
 distribution 0.4476 / 0.1425 PLN/kWh (day / night). Dynamic: (hourly day-ahead price + 0.087) x 1.23 with G12
 distribution. C3b-g and C*-g may charge from the grid and may not export from the battery. "vs cheapest" compares
@@ -1356,7 +1356,7 @@ low wear 0.0479 PLN/kWh
 === 2026-12-12 18:28:24 start: costs
 # Cost scenarios
 
-Design registered in PLAN.md ("Cost scenarios, design") before the run. Installed cost F + v K (gross PLN): low F 2 000,
+Design fixed before the run. Installed cost F + v K (gross PLN): low F 2 000,
 v 700; median F 8 000, v 1 400; high F 8 000, v 2 400 (10 kWh: 9 000 / 22 000 / 32 000). Central finance: 5 % real,
 10 years, battery replaced below 80 % state of health at v falling 3 % a year, no residual value (the 15-year variant
 credits it). PME2: 30 % of cost, at most 800 PLN/kWh and 16 000 PLN, only from 10 kWh and 2 kWh per kWp.
@@ -1592,7 +1592,7 @@ tariff 49/50 h63 dynamic
 tariff 50/50 h65 dynamic
 # C1d across capacity, tariffs and cost
 
-Design registered in PLAN.md ("C1d across capacity, tariffs and cost, design") before the runs. C1d = C1 with
+Design fixed before the runs. C1d = C1 with
 forecast-based delayed charging (safety 0.8), as tested in results/c5_test. Test period 2025-12-01 to 2026-11-30,
 median device. Earlier results are unchanged; C1, C3b, C3b-g and C* below come from their own runs.
 
@@ -1662,7 +1662,7 @@ ageing cost, headline):
 
 ## Import tariffs with C1d
 
-Design registered in PLAN.md ("Import tariffs G12 and dynamic, design") before the run. 25 households of the test
+Design fixed before the run. 25 households of the test
 sample, 10 kWh / 5 kW, median device, headline ageing. G12: night zone 13-15 and 22-6, energy 0.7027 / 0.4665 and
 distribution 0.4476 / 0.1425 PLN/kWh (day / night). Dynamic: (hourly day-ahead price + 0.087) x 1.23 with G12
 distribution. C3b-g and C*-g may charge from the grid and may not export from the battery. "vs cheapest" compares
@@ -1765,7 +1765,7 @@ proportional, 10 years, median over households):
 
 ## Cost scenarios with C1d
 
-Design registered in PLAN.md ("Cost scenarios, design") before the run. Installed cost F + v K (gross PLN): low F 2 000,
+Design fixed before the run. Installed cost F + v K (gross PLN): low F 2 000,
 v 700; median F 8 000, v 1 400; high F 8 000, v 2 400 (10 kWh: 9 000 / 22 000 / 32 000). Central finance: 5 % real,
 10 years, battery replaced below 80 % state of health at v falling 3 % a year, no residual value (the 15-year variant
 credits it). PME2: 30 % of cost, at most 800 PLN/kWh and 16 000 PLN, only from 10 kWh and 2 kWh per kWp.
@@ -2198,7 +2198,7 @@ tariff 249/250 h63 G12@Stoen
 tariff 250/250 h65 G12@Stoen
 # G12 per operator
 
-Design registered in PLAN.md ("G12 per operator, design") before the runs. 25 households of the test sample, 10 kWh /
+Design fixed before the runs. 25 households of the test sample, 10 kWh /
 5 kW, median device, headline ageing, local clock time. Each operator with its own 2026 rates and its seller's
 prices; G12 zones as the operator sets them (PGE: 15-17 instead of 13-15 from April to September). "vs cheapest" is
 against the household's cheaper tariff without a battery in the same area, G11 or G12.
@@ -2287,7 +2287,7 @@ headline ageing (PLN/yr, medians over households).
 === 2026-12-12 22:59:21 start: residual
 # NPV with residual value
 
-Design registered in PLAN.md ("NPV with residual value, design") before the calculation. Accounting on the cached
+Design fixed before the calculation. Accounting on the cached
 runs, no new simulation. The residual value credits, at year 10, the life left above the replacement threshold
 (80 % state of health), linearly at the replacement price, discounted at 5%: 70 % of the capex
 per kWh in the H3 framework, v x 0.97^10 in the cost framework. Headline ageing. C1 and C1d on 74 households, C3b on the 25 of the test sample.
@@ -2410,13 +2410,13 @@ Share of households for which some capacity pays, without and with residual valu
 # C4 on the test period (scored once): H1 and H2
 
 C4 = C3b planned on quantile forecasts (export_floor=import, pv_quantile=0.25, load_quantile=0.75); chosen on the development run (results/c4_dev) by the rule
-registered in PLAN.md, run once on the stage 2 test sample (25 households, 2025-12-01 to 2026-11-30),
+fixed beforehand, run once on the stage 2 test sample (25 households, 2025-12-01 to 2026-11-30),
 median device, headline ageing (naumann_lfp, lab). C1 and C3b rerun alongside for the weekly series; C3
 from stage 2 and C* from stage 1.
 
 - **H1** (C4 earns more net value than C1): weekly block bootstrap, 53 one-week blocks drawn within their season and
   jointly for all households, 2 000 replicates, interval of the median over households.
-- **H2** (C4 beats C3): against the registered C3 (interval from resampling households, since its weekly series were
+- **H2** (C4 beats C3): against the original C3 (interval from resampling households, since its weekly series were
   not kept) and against C3b, the same controller on point forecasts (weekly bootstrap).
 
 ## PV 1 kWp per MWh of annual load
@@ -2501,7 +2501,7 @@ QS3                            117.0                    1.0                0.27 
 # C5 and C1d on the test period (scored once): H6
 
 C5 = C3b with the calendar ageing cost of holding energy in the plan (calendar_scale=1.0); chosen on the development run
-(results/c5_dev) by the rule registered in PLAN.md. C1d = C1 with forecast-based delayed charging (safety 0.8).
+(results/c5_dev) by a rule fixed beforehand. C1d = C1 with forecast-based delayed charging (safety 0.8).
 Run once on the stage 2 test sample (25 households, 2025-12-01 to 2026-11-30), median device, headline
 ageing (naumann_lfp, lab); C1 and C3b rerun alongside for the weekly series; C* from stage 1.
 Intervals: weekly block bootstrap, 53 one-week blocks drawn within their season and jointly for all households,
@@ -2591,7 +2591,7 @@ D2                             322.0                    1.0                0.82 
 === 2026-12-13 00:36:40 start: settlement
 # Settlement corrections one at a time
 
-Second corrections (PLAN.md, "Second corrections, design"): what each settlement correction does on its own. Five
+Second corrections: what each settlement correction does on its own. Five
 households of the review checks, PV 1.0, 10 kWh, median device, G11, headline ageing. C0, C1, C3b (export floor at
 the import price) and C* under five settlements: round 1 (netting per quarter-hour, deposit usable from the export
 month, no capacity charge), hourly balancing only, next-month deposit only, capacity charge tiers only, and all three

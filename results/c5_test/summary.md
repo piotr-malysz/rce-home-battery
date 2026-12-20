@@ -1,7 +1,7 @@
 # C5 and C1d on the test period (scored once): H6
 
 C5 = C3b with the calendar ageing cost of holding energy in the plan (calendar_scale=1.0); chosen on the development run
-(results/c5_dev) by the rule registered in PLAN.md. C1d = C1 with forecast-based delayed charging (safety 0.8).
+(results/c5_dev) by a rule fixed beforehand. C1d = C1 with forecast-based delayed charging (safety 0.8).
 Run once on the stage 2 test sample (25 households, 2025-12-01 to 2026-11-30), median device, headline
 ageing (naumann_lfp, lab); C1 and C3b rerun alongside for the weekly series; C* from stage 1.
 Intervals: weekly block bootstrap, 53 one-week blocks drawn within their season and jointly for all households,

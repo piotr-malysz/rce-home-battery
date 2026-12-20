@@ -1,6 +1,6 @@
 # Question 3: compression of the RCE spread
 
-Design registered in PLAN.md ("Spread compression (question 3), design") before the run. RCE' = daily mean + f x (RCE -
+Design fixed before the run. RCE' = daily mean + f x (RCE -
 daily mean) per local day, f = 1 (as observed), 0.75 and 0.50; import tariff unchanged. 25 households of
 the test sample, median device, 2025-12-01 to 2026-11-30. Baseline C3b and C1 below 10 kWh from the H3 sweep; C1
 at 10 kWh rerun here matches it to 0.00 PLN/yr.

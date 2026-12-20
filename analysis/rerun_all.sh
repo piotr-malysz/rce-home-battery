@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Rerun every result after the corrections of 2026-12-11 and 2026-12-12 (PLAN.md, "Corrections after the review,
-# design" and "Second corrections, design").
+# Rerun every result after the corrections of 2026-12-11 and 2026-12-12.
 # Run from the repo root: bash analysis/rerun_all.sh [first step] 2>&1 | tee -a results/review/rerun_log.txt
 # Steps: backtest backtest2 c3b h3 spread tariffs cost_rerun costs c1d operators residual c4 c5 settlement. The sweeps
 # resume from their caches, so an interrupted run can restart at its step. Started from the first step, it moves

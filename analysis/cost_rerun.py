@@ -1,5 +1,5 @@
 """Cost scenarios: G11 C3b and G12 C3b-g at 10 kWh on the test sample, re-planned with the low scenario's wear cost
-(PLAN.md, "Cost scenarios, design"). Fills data/cache_costs; summarised by ``rcebat costs``."""
+. Fills data/cache_costs; summarised by ``rcebat costs``."""
 
 import sys
 from pathlib import Path

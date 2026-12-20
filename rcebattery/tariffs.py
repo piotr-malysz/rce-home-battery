@@ -1,6 +1,6 @@
 """Polish net-billing settlement for a prosumer paid at RCE.
 
-Rules as of 2026-12 (see PLAN.md, "Rules modelled" and "Second corrections, design"):
+Rules as of 2026-12 :
 - import and export are balanced over each clock hour; the hour's net export is split equally over its quarter-hours
   and each part valued at that quarter's RCE (``netting="hour"``);
 - exported energy is valued at RCE x 1.23 and credited to the prosumer deposit; a negative RCE credits nothing;
@@ -70,7 +70,7 @@ class ImportTariff:
         return self.energy_price_series(index) + self.distribution_series(index)
 
 
-# --- 2026 tariffs (PLAN.md, "Import tariffs G12 and dynamic, design"); gross PLN/kWh ---------------------------------
+# --- 2026 tariffs; gross PLN/kWh ---------------------------------
 
 VAT = 1.23
 G11_ENERGY, G11_DISTRIBUTION = 0.62, 0.40
@@ -95,7 +95,7 @@ def tariff_g12(index: pd.DatetimeIndex) -> ImportTariff:
                                                         index=index))
 
 
-# --- G12 per operator (PLAN.md, "G12 per operator, design"); gross PLN/kWh ------------------------------------------
+# --- G12 per operator; gross PLN/kWh ------------------------------------------
 
 _NETWORK_EXTRA = 0.0408 + 0.0090 + 0.0037  # quality, RES and cogeneration rates, gross
 
